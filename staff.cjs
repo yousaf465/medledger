@@ -1,0 +1,2 @@
+function staffNames(state){const names=new Map();for(const name of [...(state.employees||[]).map(e=>e.name),...(state.issues||[]).map(e=>e.staff),...(state.movements||[]).map(e=>e.staff)]){const text=String(name||'').trim();if(text&&!['opening stock','unspecified'].includes(text.toLowerCase())&&!names.has(text.toLowerCase()))names.set(text.toLowerCase(),text);}return [...names.values()].sort((a,b)=>a.localeCompare(b));}
+module.exports={staffNames};
