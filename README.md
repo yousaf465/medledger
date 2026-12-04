@@ -26,7 +26,7 @@ docker compose up -d --build
 ```
 
 For Dockge, put the entire source in its configured stacks directory and scan for
-the stack. The image builds locally; no registry image is currently published.
+the stack. The image builds locally; the release workflow publishes a prebuilt image as well.
 Preserve the existing data volume, port mapping and .env when upgrading.
 
 Read [Docker setup](DOCKER-README.md) and
@@ -90,3 +90,38 @@ not encrypted by this release. Use HTTPS or an encrypted private network remotel
 No open-source licence has been selected; `package.json` declares `UNLICENSED`.
 Third-party notices are in `THIRD-PARTY-LICENSES` and generated bundle notices.
 Never commit clinic data, exported backups, .env files, passwords or signing keys.
+
+## Downloads and one-command Docker installation
+
+[Latest release downloads](https://github.com/yousaf465/medledger/releases/latest)
+include the Windows installer, portable Windows ZIP, signed Android APK and Linux
+amd64 Docker image archive after the release workflow succeeds.
+
+Image: `ghcr.io/yousaf465/medledger:2.1.0`. The release archive is a public fallback
+if the GHCR package has not yet been made public in GitHub package settings.
+
+On an existing Docker/Dockge host, run in its root console:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yousaf465/medledger/main/install.sh -o /tmp/medledger-install.sh && bash /tmp/medledger-install.sh
+```
+
+For an **existing MedLedger stack**, use:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yousaf465/medledger/main/install.sh -o /tmp/medledger-install.sh && bash /tmp/medledger-install.sh --upgrade
+```
+
+The default stack path is `/opt/stacks/medledger-server`; a fresh install uses port
+8085. Override with `MEDLEDGER_STACK_DIR` and `MEDLEDGER_PORT` if needed. The upgrade
+keeps the original .env, port mapping and volume, backs up the stopped container's
+/data directory, and adds a managed image override. Use Dockge Scan Stacks Folder.
+The backup directory contains private clinic data and configuration; protect it.
+Docker itself must already be installed. This image is for Linux x86-64/amd64.
+
+The Windows installer is not Authenticode-signed. Android uses the original
+MedLedger certificate. The release workflow verifies the supplied signed APK
+against its checksum and source manifest; it does not store its private key.
+Source changes require a freshly signed APK and updated manifest before another
+release. Releases are triggered by changes to release inputs/workflow or manually
+from Actions. Published release binaries are not silently replaced on reruns.

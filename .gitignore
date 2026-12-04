@@ -27,3 +27,6 @@ lan-bundle.cjs
 lan-bundle.cjs.LEGAL.txt
 .DS_Store
 __pycache__/
+
+!release-input/MedLedger-Android.apk
+out/

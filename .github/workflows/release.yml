@@ -1,0 +1,109 @@
+name: Build and publish downloads
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml', 'release-input/**', 'release-version.txt']
+permissions:
+  contents: read
+concurrency:
+  group: medledger-release
+  cancel-in-progress: false
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - run: npm run build && npm run build:web && npm run build:android-ui && npm test
+      - name: Verify and package the signed Android APK
+        run: |
+          python3 packaging/verify-apk.py
+          sdkmanager 'build-tools;35.0.0'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs release-input/MedLedger-Android.apk | tee /tmp/apk-certificate.txt
+          grep -q 'd1e1e09d2b7ca7e187a4b9da1700d6cd9c372cac32d47e32ccde078a7470a297' /tmp/apk-certificate.txt
+          mkdir -p out
+          cp release-input/MedLedger-Android.apk out/
+          cp install.sh out/MedLedger-Install.sh
+          git archive --format=zip --prefix=medledger/ HEAD -o out/MedLedger-Source.zip
+      - name: Build and check Docker image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.version=$VERSION" -t "$IMAGE" .
+          PASSWORD=$(openssl rand -hex 24)
+          docker run -d --name medledger-release-test -e MEDLEDGER_PASSWORD="$PASSWORD" "$IMAGE"
+          trap 'docker rm -f medledger-release-test >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if docker exec medledger-release-test node -e 'fetch("http://127.0.0.1:8080/healthz").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'; then break; fi
+            sleep 2
+          done
+          docker exec medledger-release-test node -e 'fetch("http://127.0.0.1:8080/healthz").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          docker tag "$IMAGE" "ghcr.io/${GITHUB_REPOSITORY,,}:latest"
+          docker push "ghcr.io/${GITHUB_REPOSITORY,,}:latest"
+          docker save "$IMAGE" | gzip > out/MedLedger-Docker-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-downloads
+          path: out/*
+          retention-days: 7
+          compression-level: 0
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+      - run: npm ci
+      - run: npm run package:win
+      - name: Create Windows installer and portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out
+          Compress-Archive -Path release/MedLedger-win-x64 -DestinationPath out/MedLedger-Windows-Portable.zip
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS install failed' }
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          Push-Location packaging
+          & $nsis windows.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed' }
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-downloads
+          path: out/*
+          retention-days: 7
+          compression-level: 0
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish versioned downloads
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          (cd out && sha256sum * > SHA256SUMS)
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo 'Release already exists; use a new version rather than replacing published binaries.' >&2
+            exit 1
+          fi
+          gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "MedLedger $VERSION" --notes-file packaging/RELEASE-NOTES.md

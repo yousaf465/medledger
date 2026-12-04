@@ -16,3 +16,8 @@ release
 web-dist
 dist
 *-transfer
+
+release-input
+packaging
+.github
+out
