@@ -25,8 +25,9 @@ jobs:
       - name: Verify and package the signed Android APK
         run: |
           python3 packaging/verify-apk.py
-          sdkmanager 'build-tools;35.0.0'
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs release-input/MedLedger-Android.apk | tee /tmp/apk-certificate.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y apksigner
+          apksigner verify --print-certs release-input/MedLedger-Android.apk | tee /tmp/apk-certificate.txt
           grep -q 'd1e1e09d2b7ca7e187a4b9da1700d6cd9c372cac32d47e32ccde078a7470a297' /tmp/apk-certificate.txt
           mkdir -p out
           cp release-input/MedLedger-Android.apk out/
