@@ -23,6 +23,8 @@ try:
   assert page.get_by_role('button',name='Review & issue fitness',exact=True).is_disabled()
   for i,label in enumerate(['CBC','LFT','RFTs','Hep B','Hep C','HIV','CXR']):
    page.get_by_role('button',name='Add lab / CXR report',exact=True).click()
+   print('LAB_FORM_DEBUG',page.locator('.medicaldetail').inner_text()[-1800:],flush=True)
+   print('LAB_FORM_HTML',page.locator('.medicaldetail').inner_html()[-3000:],flush=True)
    page.get_by_label('Purpose',exact=True).select_option('hiring')
    page.get_by_label('Hiring test',exact=True).select_option(label=label)
    page.get_by_label('Result / laboratory notes',exact=True).fill('Test fixture: laboratory report reviewed for '+label)
