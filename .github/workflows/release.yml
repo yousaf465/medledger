@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/release.yml', 'release-input/**', 'release-version.txt']
+    paths: ['.github/workflows/release.yml', 'release-input/**', 'release-version.txt', 'tests/medical-browser.py']
 permissions:
   contents: read
 concurrency:
