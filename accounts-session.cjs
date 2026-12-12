@@ -9,12 +9,13 @@ class AccountSession{
  logout(){this.current=null;return this.status();}
  async login(input){this.logout();const scope=this.scope(),name=String(input.username||'').trim().toLowerCase(),key=scope+':'+name,d=this.data();if(d.until>Date.now())throw Error('Too many attempts. Wait one minute.');
  try{
-  if(input.offline){const c=d.entries[key];if(!c||c.expires<=Date.now())throw Error('Sign in online once on this device. Offline access lasts 7 days after online sign-in.');
+  if(input.offline){const c=d.entries[key];if(!c||c.expires<=Date.now())throw Error('Sign in online once on this device. Offline access lasts 365 days after online sign-in.');
    if(await this.host.derive(input.password,c.salt)!==c.verifier)throw Error('Incorrect username or password.');
    this.current={...c,offline:true,token:null};
   }else{
-   let r;try{r=await this.host.request('user-login',{username:name,password:input.password});}catch(e){if(e.status===401){delete d.entries[key];this.host.save(d);}throw e;}
-   if(!r.user||!r.lease||!r.expires)throw Error('Update the Docker server to version 2.1 first.');
+   let r;try{r=await this.host.request('user-login',{username:name,password:input.password});}catch(e){if(e.status===401){delete d.entries[key];this.host.save(d);throw e;}if(e.status)throw e;const cached=d.entries[key];if(!cached||cached.expires<=Date.now())throw Error('Server unavailable. Sign in online to renew this device’s offline access.');if(await this.host.derive(input.password,cached.salt)!==cached.verifier)throw Error('Incorrect username or password.');this.current={...cached,offline:true,token:null};r=null;}
+   if(!r){d.failed=0;d.until=0;this.host.save(d);return this.status();}
+   if(!r.user||!r.lease||!r.expires)throw Error('Update the Docker server to version 2.3 first.');
    const salt=this.host.salt(),verifier=await this.host.derive(input.password,salt);
    d.entries[key]={user:r.user,lease:r.lease,expires:r.expires,salt,verifier};
    this.current={...d.entries[key],token:r.token,offline:false};

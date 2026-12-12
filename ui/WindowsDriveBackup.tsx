@@ -1,0 +1,8 @@
+import {useEffect,useState} from 'react';
+export default function WindowsDriveBackup(){
+ const api=(window as any).clinic,[info,I]=useState<any>({}),[busy,B]=useState(false),[message,M]=useState('');
+ async function refresh(){const r=await api.folderInfo();if(r.error)M(r.error);else I(r)}
+ useEffect(()=>{refresh();const timer=setInterval(refresh,15000);return()=>clearInterval(timer)},[]);
+ async function act(method:string){B(true);M('');try{const r=await api[method]();if(r.error)throw Error(r.error);I(r);M(method==='folderDisable'?'Automatic backups disabled.':'Backup saved locally; Google Drive uploads when it is connected.');}catch(e:any){M(e.message)}finally{B(false)}}
+ return <section><h3>Google Drive backup · Windows</h3><p>Choose a folder synced by Google Drive for desktop. MedLedger saves a separate complete JSON backup after changes and every 15 minutes while open, including locally available scanned reports. Google Drive uploads it when internet returns.</p><p className="muted">Backup folder: {info.directory||'Not set'} · Last local backup: {info.last?new Date(info.last).toLocaleString():'None yet'}</p>{info.error&&<p className="error">{info.error}</p>}<div className="backupbuttons"><button className="secondary" disabled={busy} onClick={()=>act('folderChoose')}>Choose Drive backup folder</button><button className="secondary" disabled={busy||!info.directory} onClick={()=>act('folderNow')}>Back up now</button><button className="secondary" disabled={busy||!info.directory} onClick={()=>act('folderDisable')}>Disable automatic backups</button></div>{message&&<p role="status">{message}</p>}<hr/></section>;
+}

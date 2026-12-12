@@ -1,4 +1,4 @@
-# Employee health and monthly sampling — MedLedger 2.2
+# Employee health and monthly sampling — MedLedger 2.3
 
 Upgrade Docker first, then install the matching Windows EXE and Android APK from
 [Releases](https://github.com/yousaf465/medledger/releases/latest). Keep existing
@@ -62,7 +62,7 @@ screening protocol. Urine drug-screen panels are entered by the clinic.
 
 Windows and Android keep medical records and downloaded scans locally. Results,
 collection confirmations, profile updates and fitness decisions can be entered
-while disconnected within the existing seven-day offline account session.
+while disconnected within the existing 365-day offline account session.
 Creating a shared monthly list needs an online sign-in and Docker connection.
 The Docker browser interface needs a connection, as before.
 
@@ -81,7 +81,7 @@ use stopped-server data backups for larger clinics. Backups can be copied to you
 existing Google Drive backup destination. Do not sync the live SQLite file via
 Drive. Older backups without medical records still import normally.
 
-Upgrade all clients to 2.2 to use medical features. Older clients can continue
+Upgrade all clients to 2.3 to use medical features. Older clients can continue
 normal inventory entry but cannot display or export the new medical records or
 scans reliably. Medical entries retain their account and device attribution;
 scans and clinical results are never included in the public source repository.

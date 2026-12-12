@@ -2,7 +2,7 @@ name: medledger-server
 services:
   medledger:
     build: .
-    image: medledger-web:2.2.0
+    image: medledger-web:2.3.0
     restart: unless-stopped
     init: true
     ports:

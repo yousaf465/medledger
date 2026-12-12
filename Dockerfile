@@ -11,6 +11,7 @@ WORKDIR /app
 RUN mkdir -p /data /app/web && chown -R node:node /data /app
 COPY --from=build --chown=node:node /build/web-dist ./web-dist
 COPY --from=build --chown=node:node /build/web/server.cjs ./web/server.cjs
+COPY --from=build --chown=node:node /build/docker-backup.cjs ./docker-backup.cjs
 COPY --from=build --chown=node:node /build/medical.cjs /build/medical-files.cjs /build/accounts.cjs /build/store.cjs /build/model.cjs /build/replication.cjs /build/central-core.cjs /build/corrections.cjs /build/sync.cjs ./
 USER node
 EXPOSE 8080

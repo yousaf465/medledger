@@ -1,3 +1,7 @@
+Windows and Android now automatically use a previously verified local account when Docker is unavailable. New offline authorizations last 365 days after an online sign-in with the upgraded server. Password errors never silently fall back to offline access. Local entries synchronize after reconnection.
+
+Backups to Google Drive: save Android JSON backups through Android’s Drive/Files picker, configure a Windows Drive for desktop backup folder in Settings, and use the included host-side rclone script for Docker. Docker backups include scanned reports received by the server and retain a local snapshot if Drive upload fails.
+
 Adds employee medical profiles, hiring checks, scanned reports, monthly random sampling and clinician-issued A4 fitness certificates across Windows, Android and Docker.
 
 - Hiring checklist: CBC, LFT, RFTs, Hep B, Hep C, HIV and CXR, with configurable additional tests.
@@ -10,7 +14,7 @@ Read [Medical setup](https://github.com/yousaf465/medledger/blob/main/MEDICAL-SE
 
 Upgrade Docker first, then both native apps. Preserve the existing Docker volume and app data. The APK uses the original signing certificate; the Windows installer is not Authenticode-signed. Automated model/API/offline-sync checks and browser workflow checks are included in validation; physical phone, Windows and printer testing remains necessary.
 
-Docker image: `ghcr.io/yousaf465/medledger:2.2.0` (Linux amd64).
+Docker image: `ghcr.io/yousaf465/medledger:2.3.0` (Linux amd64).
 
 On your existing Docker/Dockge host:
 

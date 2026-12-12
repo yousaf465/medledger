@@ -42,6 +42,7 @@ jobs:
           mkdir -p out
           cp release-input/MedLedger-Android.apk out/
           cp install.sh out/MedLedger-Install.sh
+          cp backup-google-drive.sh out/MedLedger-Google-Drive-Backup.sh
           git archive --format=zip --prefix=medledger/ HEAD -o out/MedLedger-Source.zip
       - name: Build and check Docker image
         env:

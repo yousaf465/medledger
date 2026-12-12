@@ -16,4 +16,4 @@ for(const name of ['react','react-dom','lucide-react','xlsx']){
 }
 console.log('Ready: '+path.join(target,'MedLedger.exe'));
 
-for(const name of ['MEDICAL-SETUP.md','UPDATE-1.2.md','OFFLINE-SYNC-SETUP.md','APPEARANCE.md','UPDATE-1.6.md','REALTIME-SYNC-SETUP.md','SHARED-ACCOUNTS-SETUP.md','Employee-Import-Template.xlsx'])fs.copyFileSync(name,path.join(target,name));
+for(const name of ['GOOGLE-DRIVE-BACKUP.md','MEDICAL-SETUP.md','UPDATE-1.2.md','OFFLINE-SYNC-SETUP.md','APPEARANCE.md','UPDATE-1.6.md','REALTIME-SYNC-SETUP.md','SHARED-ACCOUNTS-SETUP.md','Employee-Import-Template.xlsx'])fs.copyFileSync(name,path.join(target,name));

@@ -25,7 +25,7 @@ test('Offline credentials survive restart, wrong password fails, expiry and reco
  await restored.login({username:'admin',password:f.password,offline:true});restored.directory([{...restored.require(),enabled:false}]);assert.equal(restored.status().user,null);
  await assert.rejects(()=>restored.login({username:'admin',password:f.password,offline:true}),/online once/);
  await restored.login({username:'admin',password:f.password});const d=restored.data();Object.values(d.entries).forEach(e=>e.expires=Date.now()-1);restored.host.save(d);restored.logout();
- await assert.rejects(()=>restored.login({username:'admin',password:f.password,offline:true}),/7 days/);
+ await assert.rejects(()=>restored.login({username:'admin',password:f.password,offline:true}),/365 days/);
 }finally{await f.close();}});
 test('Signed Android offline issue carries the user; name tampering rejected; queued history survives account disabling',async()=>{const f=await fixture();try{
  await f.accounts.login({username:'admin',password:f.password});await f.accounts.edit({username:'nurse.two',name:'Nurse Two',password:'Nurse-password-5678',role:'staff'});
@@ -65,4 +65,14 @@ test('Windows IPC requires sign-in and ignores forged dispenser/operator fields'
   assert.equal(issued.receipt.staff,'admin');assert.equal(issued.state.activity[0].account,'admin');
   await call('authLogout');assert.match((await call('read')).error,/Sign in/);
  }finally{events.get('will-quit')();await f.close();}
+});
+test('Verified native accounts continue locally after Docker stops and retain signed edits for later sync',async()=>{
+ const f=await fixture();try{
+ await f.accounts.login({username:'admin',password:f.password});
+ const local=f.store.read();f.app.store.save('employee',{name:'Offline staff',clock:'B001',department:'Housekeeping'});await f.central.sync();
+ await f.app.close();f.accounts.logout();
+ await f.accounts.login({username:'admin',password:f.password});assert.equal(f.accounts.status().offline,true);
+ const actor=f.accounts.require();f.store.sync.authProof=f.accounts.proof();const saved=f.store.save('medicalProfile',{employeeId:f.store.read().employees[0].id,status:'active',hiredOn:'',notes:'Offline'},null,{operator:actor.name,account:actor.username,role:actor.role,device:'Windows',source:'Windows'});assert(saved.state.medical.some(x=>x.notes==='Offline'));assert(f.central.info().pending>0);
+ await assert.rejects(()=>f.accounts.login({username:'admin',password:'invalid'}),/Incorrect/);
+ }finally{f.central.close();f.store.close();fs.rmSync(f.dir,{recursive:true,force:true});}
 });

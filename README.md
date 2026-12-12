@@ -1,6 +1,6 @@
 # MedLedger
 
-Medicine inventory and dispensing for hotel employees. Version **2.2.0** includes
+Medicine inventory and dispensing for hotel employees. Version **2.3.0** includes
 Windows, Android and a Docker web server with shared staff accounts.
 
 ## Features
@@ -34,7 +34,7 @@ For Dockge, put the entire source in its configured stacks directory and scan fo
 the stack. The image builds locally; the release workflow publishes a prebuilt image as well.
 Preserve the existing data volume, port mapping and .env when upgrading.
 
-Read [Docker setup](DOCKER-README.md) and
+Read [Google Drive backup options](GOOGLE-DRIVE-BACKUP.md) and [Docker setup](DOCKER-README.md) and
 [shared accounts / upgrade instructions](SHARED-ACCOUNTS-SETUP.md).
 
 ## Development
@@ -80,7 +80,7 @@ included here. A new signing key cannot update an APK signed by another key.
 
 Sign in with the Docker administrator credentials and open **Settings > Shared
 user accounts**. Each user must sign in online once per device. Cached offline
-sign-in lasts seven days after online sign-in. Account changes reach disconnected
+sign-in lasts 365 days after online sign-in. Account changes reach disconnected
 devices when they reconnect; already-saved records are preserved.
 
 Android live sync runs while the app is open. The browser interface needs a server
@@ -102,7 +102,7 @@ Never commit clinic data, exported backups, .env files, passwords or signing key
 include the Windows installer, portable Windows ZIP, signed Android APK and Linux
 amd64 Docker image archive after the release workflow succeeds.
 
-Image: `ghcr.io/yousaf465/medledger:2.2.0`. The release archive is a public fallback
+Image: `ghcr.io/yousaf465/medledger:2.3.0`. The release archive is a public fallback
 if the GHCR package has not yet been made public in GitHub package settings.
 
 On an existing Docker/Dockge host, run in its root console:

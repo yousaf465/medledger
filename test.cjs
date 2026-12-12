@@ -31,3 +31,4 @@ test('Corrections retain receipt snapshots, record the operator and stock adjust
   const legacy=f.store.read();delete legacy.activity;f.store.restore(legacy);assert.deepEqual(f.store.read().activity,[]);
  }finally{f.close();}
 });
+test('A server-paired Windows clinic can choose a separate backup folder',()=>{const root=fs.mkdtempSync(path.join(os.tmpdir(),'medledger-drive-'));const store=new (require('./store.cjs').LedgerStore)(path.join(root,'clinic'));try{const destination=path.join(root,'Drive');fs.mkdirSync(destination);const backup=new (require('./folder-backup.cjs').FolderBackup)(store,path.join(root,'clinic'));store.sync.setConfig({mode:'central',group:crypto.randomUUID(),directory:undefined});const status=backup.choose(destination);assert.equal(status.error,'');assert.equal(fs.readdirSync(destination).length,1);backup.close();}finally{store.close();fs.rmSync(root,{recursive:true,force:true});}});

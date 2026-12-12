@@ -17,7 +17,7 @@ class Accounts{
  public(row){return {id:row.id,username:row.username,name:row.name,role:row.role,enabled:!!row.enabled,version:row.version};}
  list(){return this.db.prepare('SELECT * FROM users ORDER BY username').all().map(x=>this.public(x));}
  login(name,password,device='browser',group=''){let row;try{row=this.byName(username(name));}catch{}if(!row){crypto.scryptSync(String(password||'').slice(0,256),'missing-account',32);throw fail('Incorrect username or password.',401);}if(!verify(password,row)||!row.enabled)throw fail('Incorrect username or password, or account disabled.',401);
- const user=this.public(row),token=crypto.randomBytes(32).toString('base64url'),expires=Date.now()+7*86400000;
+ const user=this.public(row),token=crypto.randomBytes(32).toString('base64url'),expires=Date.now()+365*86400000;
  this.sessions.set(hash(token),{id:row.id,version:row.version,device,until:Date.now()+12*3600000});this.clean();
  const payload=Buffer.from(JSON.stringify({user,device,group,issued:Date.now(),expires})).toString('base64url');
  const lease=payload+'.'+crypto.createHmac('sha256',this.key).update(payload).digest('base64url');

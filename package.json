@@ -1,7 +1,7 @@
 {
   "name": "medledger-local",
   "productName": "MedLedger Local",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Offline hotel medicine inventory and dispensing",
   "main": "main.cjs",
   "license": "UNLICENSED",

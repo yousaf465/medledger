@@ -88,7 +88,7 @@ Keep the old package and device data if a legacy recovery is needed.
 ## Offline sign-in and attribution
 
 After an online sign-in, that user may choose Sign in offline on that same
-device for seven days. Online sign-in renews this window. Reopening the app
+device for 365 days. Online sign-in renews this window. Reopening the app
 requires sign-in; passwords are not saved in plaintext. Local verifiers are
 salted PBKDF2-SHA256 (210,000 iterations). Android caches use its Keystore-backed
 encrypted preferences; Windows caches live in the private application database.

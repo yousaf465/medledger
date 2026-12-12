@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Install the published MedLedger 2.2.0 image on an existing Docker/Dockge host.
+# Install the published MedLedger 2.3.0 image on an existing Docker/Dockge host.
 set -Eeuo pipefail
 umask 077
-VERSION=2.2.0
+VERSION=2.3.0
 REPO=yousaf465/medledger
 IMAGE="ghcr.io/$REPO:$VERSION"
 TARGET="${MEDLEDGER_STACK_DIR:-/opt/stacks/medledger-server}"
@@ -69,7 +69,7 @@ else
 name: medledger-server
 services:
   medledger:
-    image: ghcr.io/yousaf465/medledger:2.2.0
+    image: ghcr.io/yousaf465/medledger:2.3.0
     restart: unless-stopped
     init: true
     ports:
