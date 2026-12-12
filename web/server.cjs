@@ -1,4 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {ACTIONS:medicalActions}=require('../medical.cjs');
 const {LedgerStore,validate}=require('../store.cjs');
 const {ensureHub,snapshot,mergeEvents}=require('../central-core.cjs');
 const digest=s=>crypto.createHash('sha256').update(s).digest();
@@ -56,6 +57,8 @@ function createApp(options={}){
     if(['/sync/users-list','/sync/users-edit'].includes(route)&&req.method==='POST'){
      const b=await body(req,4096),actor=accounts.session(b.userToken,device.device);if(actor.role!=='admin')throw fail(403,'Administrator account required.');if(route.endsWith('users-edit')){accounts.edit(actor,b);broadcast();}return json(res,200,{users:accounts.list()});
     }
+    if(route==='/sync/medical-file'&&req.method==='POST'){const b=await body(req,8*1024*1024);if(b.op==='put'){if(!store.files.referenced(store.read()).includes(b.file?.hash))throw fail(403,'Synchronize the laboratory record before the scan.');store.files.put(b.file,true);broadcast();return json(res,200,{ok:true});}if(!store.files.referenced(store.read()).includes(b.hash))throw fail(404,'Scan not found.');return json(res,200,store.files.get(b.hash));}
+    if(route==='/sync/sample-draw'&&req.method==='POST'){const b=await body(req,4096),actor=accounts.session(b.userToken,device.device);const result=store.save('sampleDraw',b.data,b.requestId,{operator:actor.name,account:actor.username,role:actor.role,source:'Server',device:device.name,samplingAuthority:true});broadcast();return json(res,200,{ok:true,record:result.medicalRecord});}
     if(route==='/sync/live'&&req.method==='GET')return live(req,res,()=>!!store.db.prepare('SELECT device FROM sync_devices WHERE token=?').get(tokenHash));
     if(route==='/sync/exchange'&&req.method==='POST'){
      const b=await body(req);const c=ensureHub(store);if(b.group!==c.group)throw fail(409,'Wrong clinic sync group.');if(!Number.isSafeInteger(b.cursor)||b.cursor<0||!Array.isArray(b.events)||b.events.length>200)throw fail(400,'Invalid sync batch.');
@@ -80,23 +83,24 @@ function createApp(options={}){
     if(route==='/api/conflicts'&&req.method==='GET')return json(res,200,{conflicts:store.sync.info().conflicts});
     if(route==='/api/resolve'&&req.method==='POST'){const b=await body(req,4096);const result=store.sync.resolve(b.id,b.choice,session.user.name,{source:'Web',device:'Browser · '+req.socket.remoteAddress,account:session.user.username});broadcast();return json(res,200,result);}
     if(route==='/api/logout'&&req.method==='POST'){sessions.delete(token);res.setHeader('Set-Cookie',cookie('',0));return json(res,200,{ok:true});}
+    if(route==='/api/medical-file'&&req.method==='POST'){const b=await body(req,8*1024*1024);if(b.op==='put'){store.files.put(b.file,true);return json(res,200,{ok:true});}if(!store.files.referenced(store.read()).includes(b.hash))throw fail(404,'Scan not found.');return json(res,200,store.files.get(b.hash));}
     if(route==='/api/state'&&req.method==='GET')return json(res,200,store.read());
     if(route==='/api/revision'&&req.method==='GET')return json(res,200,{revision:rev(),username:session.user.username});
     if(route==='/api/backup'&&req.method==='GET'){res.setHeader('Content-Disposition','attachment; filename="MedLedger-backup-'+new Date().toISOString().slice(0,10)+'.json"');return json(res,200,store.envelope());}
     if(route==='/api/save'&&req.method==='POST'){
-     const b=await body(req);if(!['employee','medicine','restock','issue','editEmployee','editMedicine','importEmployees','settings'].includes(b.action))throw fail(400,'Unknown action.');
+     const b=await body(req);if(!['employee','medicine','restock','issue','editEmployee','editMedicine','importEmployees','settings',...medicalActions].includes(b.action))throw fail(400,'Unknown action.');
      if(!/^[a-f0-9-]{36}$/i.test(b.requestId||''))throw fail(400,'Missing request identifier.');
      if(!b.data||typeof b.data!=='object'||Array.isArray(b.data))throw fail(400,'Missing entry.');
      const operator=session.user.name;b.data={...b.data,operator,staff:operator};
      const device=String(b.device||'Browser').slice(0,120)+' · '+req.socket.remoteAddress;
-     const result=store.save(b.action,b.data,b.requestId,{operator,source:'Web',device,account:session.user.username});broadcast();return json(res,200,result);
+     const result=store.save(b.action,b.data,b.requestId,{operator,source:'Web',device,account:session.user.username,role:session.user.role,samplingAuthority:true});broadcast();return json(res,200,result);
     }
     if(route==='/api/import'&&req.method==='POST'){
-     const b=await body(req,100*1024*1024),current=store.read();if(b.revision!==rev())throw fail(409,'Records changed. Refresh before importing.');
+     const b=await body(req,500*1024*1024),current=store.read();if(b.revision!==rev())throw fail(409,'Records changed. Refresh before importing.');
      if(['employees','medicines','issues','movements'].some(k=>current[k].length))throw fail(409,'Backup import is available only on an empty server. Use the documented stopped-server recovery procedure for an existing clinic.');
      if(b.backup?.format!=='MedLedger Local'||b.backup.version!==1)throw fail(400,'Unsupported backup.');const state=validate(b.backup.state);
      if(state.syncConflicts?.length)throw fail(400,'Resolve desktop sync conflicts before migration.');delete state.syncEnabled;delete state.syncArchive;delete state.syncConflicts;validate(state);
-     const result=store.restore(state);broadcast();return json(res,200,result);
+     if(b.backup.files){if(!Array.isArray(b.backup.files))throw fail(400,'Invalid scan archive.');for(const file of b.backup.files)require('../medical-files.cjs').validateFile(file);}Object.defineProperty(state,'_backupFiles',{value:b.backup.files||[]});const result=store.restore(state);broadcast();return json(res,200,result);
     }
     throw fail(404,'Not found.');
    }

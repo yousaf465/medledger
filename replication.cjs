@@ -5,16 +5,16 @@ const fields={employees:['name','clock','department'],medicines:['name','strengt
 function diff(before,after){const out={add:{},patch:[],stock:[],append:{}};
  for(const table of ['employees','medicines']){const old=new Map(before[table].map(r=>[r.id,r]));out.add[table]=[];for(const r of after[table]){const b=old.get(r.id);if(!b){out.add[table].push(r);continue;}for(const f of fields[table])if(!same(b[f],r[f]))out.patch.push({table,id:r.id,field:f,before:b[f],after:r[f]});if(table==='medicines'&&b.stock!==r.stock)out.stock.push({id:r.id,delta:r.stock-b.stock});}}
  for(const f of fields.settings)if(!same(before.settings[f],after.settings[f]))out.patch.push({table:'settings',id:'settings',field:f,before:before.settings[f],after:after.settings[f]});
- for(const table of ['issues','movements','activity']){const old=new Set((before[table]||[]).map(r=>r.id));out.append[table]=(after[table]||[]).filter(r=>!old.has(r.id));}return out;
+ for(const table of ['issues','movements','activity','medical']){const old=new Set((before[table]||[]).map(r=>r.id));out.append[table]=(after[table]||[]).filter(r=>!old.has(r.id));}return out;
 }
 function checkEvent(e,group){if(!e||e.v!==1||e.group!==group||!uuid(e.id)||!uuid(e.device)||!Number.isSafeInteger(e.n)||e.n<1||!Array.isArray(e.parents)||e.parents.length>128||!e.parents.every(uuid)||new Set(e.parents).size!==e.parents.length||typeof e.deviceName!=='string'||e.deviceName.length>160||typeof e.action!=='string'||!Number.isFinite(Date.parse(e.at)))throw Error('Invalid sync event.');
  const d=e.delta;if(!d||!Array.isArray(d.patch)||!Array.isArray(d.stock)||!d.add||!d.append||!Array.isArray(e.resolved)||!e.resolved.every(x=>typeof x==='string'&&x.length<500))throw Error('Invalid sync changes.');
  for(const t of ['employees','medicines'])if(!Array.isArray(d.add[t]))throw Error('Invalid additions.');
- for(const t of ['issues','movements','activity'])if(!Array.isArray(d.append[t]))throw Error('Invalid history.');
+ for(const t of ['issues','movements','activity','medical'])if(!(t==='medical'&&d.append[t]===undefined)&&!Array.isArray(d.append[t]))throw Error('Invalid history.');
  for(const p of d.patch)if(!fields[p.table]?.includes(p.field)||typeof p.id!=='string'||!['string','number'].includes(typeof p.before)||!['string','number'].includes(typeof p.after))throw Error('Invalid field change.');
  for(const p of d.stock)if(typeof p.id!=='string'||!Number.isSafeInteger(p.delta)||!p.delta||Math.abs(p.delta)>200000000)throw Error('Invalid stock change.');
 }
-function replay(base,events,group,validate){const state=clone(base);state.syncEnabled=true;state.activity ||= [];const applied=new Map(),ancestors=new Map(),conflicts=[],resolved=new Set(),writers=new Map(),stockWriters=new Map();
+function replay(base,events,group,validate){const state=clone(base);state.syncEnabled=true;state.activity ||= [];state.medical ||= [];const applied=new Map(),ancestors=new Map(),conflicts=[],resolved=new Set(),writers=new Map(),stockWriters=new Map();
  const sorted=[...events].sort((a,b)=>a.n-b.n||(a.id<b.id?-1:a.id>b.id?1:0));
  const pending=[];
  for(const e of sorted){checkEvent(e,group);if(e.parents.some(p=>!applied.has(p))){pending.push(e.id);continue;}
@@ -28,7 +28,7 @@ function replay(base,events,group,validate){const state=clone(base);state.syncEn
    if(!last||known.has(last)||same(row[p.field],p.after))writers.set(key,e.id);
   }
   for(const p of e.delta.stock){const row=state.medicines.find(r=>r.id===p.id);if(!row)throw Error('Missing stock batch.');const prior=stockWriters.get(p.id)||[];for(const old of prior)if(!known.has(old.id)&&(e.action==='editMedicine'||old.action==='editMedicine'))conflicts.push({id:'count:'+old.id+':'+e.id+':'+p.id,kind:'count',record:p.id,label:row.name+' · '+row.batch,device:e.deviceName,at:e.at,current:'Concurrent stock count / movement',proposed:'Verify physical stock and correct Inventory before acknowledging.'});row.stock+=p.delta;prior.push(e);stockWriters.set(p.id,prior);}
-  for(const t of ['issues','movements','activity']){const ids=new Set(state[t].map(r=>r.id));for(const r of e.delta.append[t]){if(ids.has(r.id))throw Error('Duplicate history ID.');ids.add(r.id);}state[t].unshift(...clone(e.delta.append[t]));}
+  for(const t of ['issues','movements','activity','medical']){const ids=new Set(state[t].map(r=>r.id));for(const r of (e.delta.append[t]||[])){if(ids.has(r.id))throw Error('Duplicate history ID.');ids.add(r.id);}state[t].unshift(...clone((e.delta.append[t]||[])));}
   for(const id of e.resolved)resolved.add(id);applied.set(e.id,e);
  }
  state.syncConflicts=conflicts.filter(c=>!resolved.has(c.id));

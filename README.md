@@ -1,9 +1,14 @@
 # MedLedger
 
-Medicine inventory and dispensing for hotel employees. Version **2.1.0** includes
+Medicine inventory and dispensing for hotel employees. Version **2.2.0** includes
 Windows, Android and a Docker web server with shared staff accounts.
 
 ## Features
+
+- Medical profiles, configurable hiring tests and clinician-issued A4 fitness certificates.
+- Monthly blood, hand/nail and urine drug-screen sampling with independent no-repeat rotations.
+- PDF/JPEG/PNG lab scans stored locally and synchronized between native apps and Docker.
+- [Medical profiles and sampling setup](MEDICAL-SETUP.md).
 
 - Employee records, Excel import and Clock ID lookup.
 - Medicine batches, expiry dates, stock movements and corrections.
@@ -44,8 +49,8 @@ npm run build:android-ui
 npm test
 ```
 
-The last release passed 43 automated tests. Physical-device UI and printer testing
-is still required.
+Automated tests cover inventory, accounts, offline sync, sampling rotations, clinical
+record checks and scanned-file transfer. Physical-device and printer testing is still required.
 
 ## Windows build
 
@@ -97,7 +102,7 @@ Never commit clinic data, exported backups, .env files, passwords or signing key
 include the Windows installer, portable Windows ZIP, signed Android APK and Linux
 amd64 Docker image archive after the release workflow succeeds.
 
-Image: `ghcr.io/yousaf465/medledger:2.1.0`. The release archive is a public fallback
+Image: `ghcr.io/yousaf465/medledger:2.2.0`. The release archive is a public fallback
 if the GHCR package has not yet been made public in GitHub package settings.
 
 On an existing Docker/Dockge host, run in its root console:

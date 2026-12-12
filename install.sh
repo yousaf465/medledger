@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Install the published MedLedger 2.1.0 image on an existing Docker/Dockge host.
+# Install the published MedLedger 2.2.0 image on an existing Docker/Dockge host.
 set -Eeuo pipefail
 umask 077
-VERSION=2.1.0
+VERSION=2.2.0
 REPO=yousaf465/medledger
 IMAGE="ghcr.io/$REPO:$VERSION"
 TARGET="${MEDLEDGER_STACK_DIR:-/opt/stacks/medledger-server}"
@@ -46,7 +46,8 @@ if [[ "$MODE" == --upgrade ]]; then
   docker compose config --services | grep -qx medledger || die 'No medledger service in the existing stack.'
   cid=$(docker compose ps -a -q medledger)
   [[ -n "$cid" ]] || die 'Existing container not found; inspect the stack before upgrading.'
-  backup="${TARGET}-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+  backup="/var/backups/medledger/$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p -m 700 /var/backups/medledger
   mkdir -m 700 -- "$backup"
   cp compose.yaml .env "$backup/"
   [[ ! -f compose.override.yaml ]] || cp compose.override.yaml "$backup/"
@@ -68,7 +69,7 @@ else
 name: medledger-server
 services:
   medledger:
-    image: ghcr.io/yousaf465/medledger:2.1.0
+    image: ghcr.io/yousaf465/medledger:2.2.0
     restart: unless-stopped
     init: true
     ports:

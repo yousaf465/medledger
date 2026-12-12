@@ -26,7 +26,7 @@ class Accounts{
  clean(){for(const [k,s] of this.sessions)if(s.until<Date.now())this.sessions.delete(k);}
  session(token,device){this.clean();const s=this.sessions.get(hash(String(token||''))),r=s&&this.byId(s.id);if(!r||!r.enabled||r.version!==s.version||(device&&s.device!==device))throw fail('Sign in online again.',401);return this.public(r);}
  valid(user){const r=user&&this.byId(user.id);return !!r&&!!r.enabled&&r.version===user.version;}
- edit(actor,input){if(actor.role!=='admin')throw fail('Administrator account required.',403);const name=String(input.name||'').trim();if(!name||name.length>120)throw fail('Enter a display name (up to 120 characters).');if(!['admin','staff'].includes(input.role))throw fail('Choose Administrator or Staff.');
+ edit(actor,input){if(actor.role!=='admin')throw fail('Administrator account required.',403);const name=String(input.name||'').trim();if(!name||name.length>120)throw fail('Enter a display name (up to 120 characters).');if(!['admin','staff','clinician'].includes(input.role))throw fail('Choose Administrator, Clinician or Staff.');
  const old=input.id?this.byId(input.id):null;if(input.id&&!old)throw fail('User not found.');
  const login=old?old.username:username(input.username),enabled=input.enabled!==false;
  if(old?.username===this.admin&&(!enabled||input.role!=='admin'||input.password))throw fail('The recovery administrator stays enabled. Change its password in Docker .env, then recreate the container.');
@@ -37,11 +37,12 @@ class Accounts{
  this.db.prepare('INSERT INTO account_audit VALUES(?,?,?,?,?)').run(crypto.randomUUID(),new Date().toISOString(),actor.username,login,old?'Updated account':'Created account');
  return this.public(this.byId(id));
  }
- checkEvent(e,device,group){if(!e.auth)return; // Retain queued 2.0 events during migration; update all clients.
+ checkEvent(e,device,group){if(!e.auth){if(e.delta?.append?.medical?.length)throw fail('Medical entries require a signed account.');return;} // Retain queued 2.0 events during migration; update all clients.
  const [payload,signature,...rest]=String(e.auth).split('.');if(rest.length||!payload||!signature)throw fail('Invalid account proof.');
  const expected=crypto.createHmac('sha256',this.key).update(payload).digest('base64url');if(hash(signature)!==hash(expected))throw fail('Invalid account proof.');
  let proof;try{proof=JSON.parse(Buffer.from(payload,'base64url'));}catch{throw fail('Invalid account proof.');}
  const at=Date.parse(e.at);if(proof.device!==device||proof.group!==group||at<proof.issued-300000||at>proof.expires)throw fail('Account proof does not match this event.');
+ for(const r of e.delta.append.medical||[]){if(r.actor!==proof.user.name||r.account!==proof.user.username)throw fail('Medical identity does not match signed-in user.');if(r.kind==='draw')throw fail('Sampling lists must be drawn on the server.');if(r.kind==='config'&&proof.user.role!=='admin')throw fail('Administrator account required.');if(r.kind==='fitness'&&!['admin','clinician'].includes(proof.user.role))throw fail('Clinician account required.');}
  for(const r of e.delta.append.activity)if(r.account!==proof.user.username||r.operator!==proof.user.name)throw fail('Activity identity does not match signed-in user.');
  for(const r of [...e.delta.append.issues,...e.delta.append.movements])if(r.staff!==proof.user.name)throw fail('Dispensing identity does not match signed-in user.');
  }

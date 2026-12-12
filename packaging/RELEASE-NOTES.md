@@ -1,24 +1,21 @@
-MedLedger 2.1 — shared accounts and offline dispensing.
+Adds employee medical profiles, hiring checks, scanned reports, monthly random sampling and clinician-issued A4 fitness certificates across Windows, Android and Docker.
 
-Downloads:
-- **MedLedger-Setup.exe**: Windows x64 installer. It is not Authenticode-signed.
-- **MedLedger-Windows-Portable.zip**: extract the entire folder and run MedLedger.exe.
-- **MedLedger-Android.apk**: signed Android 8+ app, using the original MedLedger signing certificate.
-- **MedLedger-Docker-amd64.tar.gz**: prebuilt Linux x86-64 Docker image (`docker load` after decompression).
-- **MedLedger-Source.zip**: complete source for this release.
-- **MedLedger-Install.sh**: fresh install or `--upgrade` on an existing Docker/Dockge host.
-- **SHA256SUMS**: download checksums.
+- Hiring checklist: CBC, LFT, RFTs, Hep B, Hep C, HIV and CXR, with configurable additional tests.
+- Independent blood, hand/nail and urine drug-screen rotations; no repeated employee until the active pool has completed its rotation. Saved monthly lists cannot be redrawn.
+- PDF/JPEG/PNG scan attachments, local storage and automatic upload/download after reconnection.
+- Clinician role, account attribution, hiring-result review and fitness decision before certificate generation.
+- Existing records, shared accounts, offline entry, dark/black themes and font options are retained.
 
-Container tag: `ghcr.io/yousaf465/medledger:2.1.0` (also tagged `latest`).
-If GitHub Packages has not been made public by the owner, the installer automatically
-uses the public release image archive instead. No registry login is needed for that route.
+Read [Medical setup](https://github.com/yousaf465/medledger/blob/main/MEDICAL-SETUP.md). Monthly draws require a connection to Docker; results and downloaded reports work offline in the native apps. Default monthly count is 5 per type and can be changed. Scans are limited to 5 MB each.
 
-Update Docker before the Windows and Android clients. Keep the data volume and
-existing .env. Read SHARED-ACCOUNTS-SETUP.md before upgrading.
+Upgrade Docker first, then both native apps. Preserve the existing Docker volume and app data. The APK uses the original signing certificate; the Windows installer is not Authenticode-signed. Automated model/API/offline-sync checks and browser workflow checks are included in validation; physical phone, Windows and printer testing remains necessary.
 
-The APK is the supplied, signed 2.1.0 build. The pipeline verifies its signature,
-checksum and source-input manifest instead of putting its private signing key in
-GitHub. Future Android source changes require a newly signed APK and manifest.
+Docker image: `ghcr.io/yousaf465/medledger:2.2.0` (Linux amd64).
 
-Automated tests and container startup are checked by the release workflow.
-Physical-device UI and thermal printing still need testing on your equipment.
+On your existing Docker/Dockge host:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yousaf465/medledger/main/install.sh -o /tmp/medledger-install.sh && bash /tmp/medledger-install.sh --upgrade
+```
+
+Omit `--upgrade` for a fresh installation. The upgrade preserves the existing configuration and data volume and takes a stopped-server backup under `/var/backups/medledger/`.

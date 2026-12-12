@@ -1,13 +1,13 @@
 {
   "name": "medledger-local",
   "productName": "MedLedger Local",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Offline hotel medicine inventory and dispensing",
   "main": "main.cjs",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "test": "node --test accounts-test.cjs test.cjs lan-test.cjs reports-test.cjs selection-test.cjs sync-test.cjs central-test.cjs web/test.cjs",
+    "test": "node --test medical-test.cjs accounts-test.cjs test.cjs lan-test.cjs reports-test.cjs selection-test.cjs sync-test.cjs central-test.cjs web/test.cjs",
     "build": "node build.cjs",
     "package:win": "npm run build && node package-windows.cjs",
     "build:web": "node web/build.cjs",
