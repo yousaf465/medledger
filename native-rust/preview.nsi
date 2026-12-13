@@ -1,6 +1,5 @@
 Unicode True
 !include "MUI2.nsh"
-!cd "${__FILEDIR__}"
 Name "MedLedger Native Preview"
 OutFile "..\out\MedLedger-Native-Preview-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\MedLedger Native Preview"
