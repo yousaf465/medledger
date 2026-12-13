@@ -5,7 +5,7 @@ use serde_json::Value;
 fn teal(dark:bool)->Color32{if dark{Color32::from_rgb(131,219,192)}else{Color32::from_rgb(18,107,88)}}
 fn muted(dark:bool)->Color32{if dark{Color32::from_rgb(176,195,188)}else{Color32::from_rgb(100,118,109)}}
 fn surface(dark:bool)->Color32{if dark{Color32::from_rgb(27,39,46)}else{Color32::WHITE}}
-fn card(dark:bool)->egui::Frame{egui::Frame::new().fill(surface(dark)).stroke(egui::Stroke::new(1.0,if dark{Color32::from_rgb(60,81,89)}else{Color32::from_rgb(220,229,223)})).corner_radius(8.0).inner_margin(18.0)}
+pub(crate) fn card(dark:bool)->egui::Frame{egui::Frame::new().fill(surface(dark)).stroke(egui::Stroke::new(1.0,if dark{Color32::from_rgb(60,81,89)}else{Color32::from_rgb(220,229,223)})).corner_radius(8.0).inner_margin(18.0)}
 fn label<'a>(row:&'a Value,key:&str)->&'a str{row[key].as_str().unwrap_or("")}
 
 impl App {
