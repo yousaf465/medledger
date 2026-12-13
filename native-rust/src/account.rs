@@ -10,11 +10,12 @@ pub struct Account {
     pub token:Option<String>,
     pub lease:Option<String>,
     pub offline:bool,
+    pub expires:i64,
 }
 impl Account {
-    pub fn new()->Self{Self{current:None,token:None,lease:None,offline:false}}
-    pub fn logout(&mut self){self.current=None;self.token=None;self.lease=None;self.offline=false;}
-    pub fn user(&self)->Option<&Value>{self.current.as_ref()}
+    pub fn new()->Self{Self{current:None,token:None,lease:None,offline:false,expires:0}}
+    pub fn logout(&mut self){self.current=None;self.token=None;self.lease=None;self.offline=false;self.expires=0;}
+    pub fn user(&self)->Option<&Value>{if self.expires<=chrono::Utc::now().timestamp_millis(){None}else{self.current.as_ref()}}
     pub fn require(&self)->Result<&Value,String>{self.user().ok_or_else(||"Sign in to continue.".to_string())}
     fn cache(ledger:&Ledger)->Result<Value,String>{
         let value:Option<String>=ledger.db.query_row("SELECT payload FROM local_accounts WHERE id=1",[],|r|r.get(0)).ok();
@@ -33,7 +34,7 @@ impl Account {
         let expires=entry["expires"].as_i64().ok_or("Invalid cached account.")?;
         if expires<=chrono::Utc::now().timestamp_millis(){return Err("Sign in online once on this device. Offline access has expired.".into());}
         if !Self::verify(password,entry)?{return Err("Incorrect username or password.".into());}
-        self.current=entry.get("user").cloned();self.lease=entry["lease"].as_str().map(str::to_owned);self.token=None;self.offline=true;Ok(())
+        self.current=entry.get("user").cloned();self.lease=entry["lease"].as_str().map(str::to_owned);self.token=None;self.offline=true;self.expires=expires;Ok(())
     }
     pub fn login(&mut self,ledger:&Ledger,username:&str,password:&str,offline:bool)->Result<(),String>{
         self.logout();let config=ledger.config()?.ok_or("Connect this device to Docker first.")?;
@@ -57,7 +58,7 @@ impl Account {
             let mut random=[0u8;16];rand::thread_rng().fill_bytes(&mut random);let salt=hex::encode(random);
             let mut derived=[0u8;32];pbkdf2_hmac::<Sha256>(password.as_bytes(),salt.as_bytes(),210_000,&mut derived);
             let entry=json!({"user":user,"lease":lease,"expires":expires,"salt":salt,"verifier":hex::encode(derived)});
-            cache["entries"][key.as_str()]=entry;self.current=Some(user.clone());self.lease=Some(lease.to_owned());self.token=reply["token"].as_str().map(str::to_owned);self.offline=false;
+            cache["entries"][key.as_str()]=entry;self.current=Some(user.clone());self.lease=Some(lease.to_owned());self.token=reply["token"].as_str().map(str::to_owned);self.offline=false;self.expires=expires;
             Ok(())
         })();
         if result.is_ok(){cache["failed"]=json!(0);cache["until"]=json!(0)}else{let failed=cache["failed"].as_u64().unwrap_or(0)+1;cache["failed"]=json!(if failed>=5{0}else{failed});if failed>=5{cache["until"]=json!(now+60_000);}}
