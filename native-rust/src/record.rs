@@ -51,4 +51,15 @@ mod tests{
   let mut s=state();s["employees"]=json!([{"id":"e1","name":"A","clock":"1","department":""}]);s["medicines"]=json!([{"id":"m1","name":"Tablet","batch":"B","expiry":"2020-01-01","unit":"Tab","stock":10,"minimum":0}]);
   let before=s.clone();assert!(mutate(&s,"issue",&json!({"employee":"e1","items":[{"id":"m1","quantity":1}]}),"Dr A","doctor","clinician","PC").is_err());assert_eq!(s,before);
  }
+ #[test]
+ fn correction_requires_original_values_and_reason(){
+  let mut s=state();s["employees"]=json!([{"id":"e1","name":"Alice","clock":"001","department":"Kitchen"}]);
+  let original=s["employees"][0].clone();
+  let data=json!({"id":"e1","original":original,"name":"Alice Smith","clock":"001","department":"Kitchen","reason":"Name spelling"});
+  let (updated,_)=mutate(&s,"editEmployee",&data,"Doctor","doctor","clinician","PC").unwrap();
+  assert_eq!(updated["employees"][0]["name"],"Alice Smith");
+  assert_eq!(updated["activity"][0]["reason"],"Name spelling");
+  assert!(mutate(&updated,"editEmployee",&data,"Doctor","doctor","clinician","PC").is_err());
+  assert_eq!(s["employees"][0]["name"],"Alice");
+ }
 }
