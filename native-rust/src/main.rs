@@ -12,6 +12,7 @@ mod medical_ui;
 mod admin_ui;
 mod backup;
 mod reports;
+#[cfg(test)] mod integration;
 use account::Account;
 use eframe::egui::{self, Color32, RichText};
 use ledger::Ledger;
