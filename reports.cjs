@@ -10,7 +10,7 @@ function report(state,options={}){
  if((Date.parse(to)-Date.parse(from))/86400000>3660)throw Error('Select a range of ten years or less.');
  if(!['daily','weekly','monthly'].includes(group))throw Error('Invalid grouping.');
  const q=String(query).trim().toLowerCase();
- const rows=state.issues.filter(r=>{const d=day(r.at);return d>=from&&d<=to&&(!q||[r.number,r.employee.name,r.employee.clock,r.employee.department,r.staff,...r.items.map(m=>m.name+' '+m.strength)].join(' ').toLowerCase().includes(q));}).sort((a,b)=>b.at.localeCompare(a.at));
+ const rows=state.issues.filter(r=>{const d=day(r.at);return d>=from&&d<=to&&(!q||[r.number,r.employee.name,r.employee.clock,r.employee.department,r.staff,r.condition,...r.items.map(m=>m.name+' '+m.strength)].join(' ').toLowerCase().includes(q));}).sort((a,b)=>b.at.localeCompare(a.at));
  const buckets=new Map(),medicines=new Map(),employees=new Set();
  for(let d=from;d<=to;d=shift(d,1)){const k=bucket(d,group);if(!buckets.has(k))buckets.set(k,{label:k,issues:0,employees:new Set()});}
  for(const r of rows){employees.add(r.employee.id);const b=buckets.get(bucket(day(r.at),group));b.issues++;b.employees.add(r.employee.id);for(const m of r.items){const key=JSON.stringify([m.name.toLowerCase(),m.strength.toLowerCase(),m.unit.toLowerCase()]);const v=medicines.get(key)||{name:m.name,strength:m.strength,unit:m.unit,quantity:0};v.quantity+=m.quantity;medicines.set(key,v);}}
