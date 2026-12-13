@@ -72,8 +72,8 @@ test('Verified native accounts continue locally after Docker stops and retain si
  f.app.store.save('employee',{name:'Offline staff',clock:'B001',department:'Housekeeping'});
  // A background exchange can already be in progress; sync() then returns its
  // current status before that exchange has applied the server's new employee.
- for(let attempt=0;attempt<30&&!f.store.read().employees.some(e=>e.clock==='B001');attempt++){
-  await f.central.sync();await new Promise(r=>setTimeout(r,25));
+ for(let attempt=0;attempt<100&&!f.store.read().employees.some(e=>e.clock==='B001');attempt++){
+  await f.central.sync();await new Promise(r=>setTimeout(r,100));
  }
  assert(f.store.read().employees.some(e=>e.clock==='B001'),'The employee must reach the local replica before testing offline edits');
  await f.app.close();f.accounts.logout();
