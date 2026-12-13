@@ -26,6 +26,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - run: npm run build
       - run: npm test
       - name: Bundle private Node runtime for existing clinic records
         shell: pwsh
