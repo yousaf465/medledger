@@ -22,6 +22,8 @@ impl Account {
         value.map(|s|serde_json::from_str(&s).map_err(|e|e.to_string())).unwrap_or_else(||Ok(json!({"entries":{},"failed":0,"until":0})))
     }
     fn save_cache(ledger:&Ledger,cache:&Value)->Result<(),String>{ledger.db.execute("INSERT OR REPLACE INTO local_accounts VALUES(1,?1)",[cache.to_string()]).map_err(|e|e.to_string())?;Ok(())}
+    pub fn reconcile_directory(ledger:&Ledger,users:&Value)->Result<(),String>{let rows=users.as_array().ok_or("Invalid account directory")?;let group=ledger.config()?.and_then(|c|c["group"].as_str().map(str::to_owned)).ok_or("Missing clinic group")?;let mut cache=Self::cache(ledger)?;if let Some(entries)=cache["entries"].as_object_mut(){entries.retain(|key,entry|{if !key.starts_with(&format!("{group}:")){return true;}rows.iter().any(|row|row["id"]==entry["user"]["id"]&&row["enabled"]==true&&row["version"]==entry["user"]["version"])});}Self::save_cache(ledger,&cache)}
+    pub fn revalidate(&mut self,ledger:&Ledger){if let Some(user)=self.current.as_ref(){let valid=(||{let group=ledger.config()?.and_then(|c|c["group"].as_str().map(str::to_owned)).ok_or("Missing clinic group")?;let name=user["username"].as_str().ok_or("Missing username")?;let cache=Self::cache(ledger)?;Ok::<bool,String>(cache["entries"][format!("{group}:{name}").as_str()]["user"]["version"]==user["version"]&&self.expires>chrono::Utc::now().timestamp_millis())})();if valid==Ok(false){self.logout();}}}
     fn verify(password:&str,entry:&Value)->Result<bool,String>{
         if password.len()>256{return Err("Invalid password.".into());}
         let salt=entry["salt"].as_str().ok_or("Invalid cached account.")?;

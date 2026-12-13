@@ -1,6 +1,6 @@
 //! Docker sync protocol v1, shared with Android and the previous desktop app.
 //! The GUI does not call this module until differential replay validation is complete.
-use crate::{files,ledger::Ledger,replication};
+use crate::{account::Account,files,ledger::Ledger,replication};
 use serde_json::{json,Value};
 use rusqlite::{params,OptionalExtension};
 use std::{collections::HashSet,time::Duration};
@@ -43,7 +43,7 @@ pub fn exchange(ledger:&mut Ledger)->Result<Value,String>{
   let result=(||{let mut all=ledger.events()?;let mut known:HashSet<String>=all.iter().filter_map(|e|e["id"].as_str().map(str::to_owned)).collect();let mut fresh=Vec::new();for event in incoming{replication::check_event(event,&group)?;let id=event["id"].as_str().ok_or("Invalid event")?;if known.insert(id.to_owned()){all.push(event.clone());fresh.push(event.clone());}}
    let (state,pending)=replication::replay(&c["base"],&all,&group)?;if !pending.is_empty(){return Err("Missing earlier changes. Retry synchronization.".into());}
    for e in fresh{ledger.db.execute("INSERT INTO sync_events VALUES(?1,?2)",params![e["id"].as_str().ok_or("Invalid event")?,e.to_string()]).map_err(|e|e.to_string())?;}ledger.db.execute("UPDATE ledger SET payload=?1 WHERE id=1",[state.to_string()]).map_err(|e|e.to_string())?;for id in response["ack"].as_array().ok_or("Invalid acknowledgement")?{ledger.db.execute("DELETE FROM central_outbox WHERE id=?1",[id.as_str().ok_or("Invalid acknowledgement")?]).map_err(|e|e.to_string())?;}c["cursor"]=response["cursor"].clone();set_config(ledger,&c)?;Ok::<(),String>(())})();
-  if result.is_ok(){ledger.db.execute_batch("COMMIT").map_err(|e|e.to_string())?;}else{let _=ledger.db.execute_batch("ROLLBACK");}result?;connected=true;
+  if result.is_ok(){ledger.db.execute_batch("COMMIT").map_err(|e|e.to_string())?;}else{let _=ledger.db.execute_batch("ROLLBACK");}result?;if response["accounts"].is_array(){Account::reconcile_directory(ledger,&response["accounts"])?;}connected=true;
   let pending:i64=ledger.db.query_row("SELECT COUNT(*) FROM central_outbox",[],|r|r.get(0)).map_err(|e|e.to_string())?;
   if response["more"]!=true&&pending==0{break;}
  }
@@ -54,3 +54,5 @@ pub fn exchange(ledger:&mut Ledger)->Result<Value,String>{
 }
 #[allow(dead_code)]
 pub fn sample_draw(ledger:&mut Ledger,token:&str,kind:&str,month:&str)->Result<Value,String>{let c=config(ledger)?;let url=c["url"].as_str().ok_or("Missing server URL")?;let device_token=c["token"].as_str().ok_or("Missing device token")?;let request_id=uuid::Uuid::new_v4().to_string();let response=request(url,"/sync/sample-draw",&json!({"requestId":request_id,"data":{"type":kind,"month":month},"userToken":token}),Some(device_token))?;exchange(ledger)?;Ok(response)}
+#[allow(dead_code)]
+pub fn users(ledger:&Ledger,user_token:&str,input:Option<&Value>)->Result<Value,String>{let c=config(ledger)?;let url=c["url"].as_str().ok_or("Missing server URL")?;let token=c["token"].as_str().ok_or("Missing device token")?;let mut payload=input.cloned().unwrap_or(json!({}));payload["userToken"]=json!(user_token);let route=if input.is_some(){"/sync/users-edit"}else{"/sync/users-list"};request(url,route,&payload,Some(token))}
