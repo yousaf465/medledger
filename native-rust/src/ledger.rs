@@ -20,7 +20,8 @@ impl Ledger {
             CREATE TABLE IF NOT EXISTS sync_events (id TEXT PRIMARY KEY,payload TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS central_outbox (id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS medical_files (hash TEXT PRIMARY KEY,payload TEXT NOT NULL,uploaded INTEGER NOT NULL DEFAULT 0);
-            CREATE TABLE IF NOT EXISTS local_accounts (id INTEGER PRIMARY KEY,payload TEXT NOT NULL);")
+            CREATE TABLE IF NOT EXISTS local_accounts (id INTEGER PRIMARY KEY,payload TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS native_preferences (id INTEGER PRIMARY KEY CHECK(id=1),payload TEXT NOT NULL);")
             .map_err(|e| e.to_string())?;
         let initial = json!({"medical":[],"medicines":[],"employees":[],"issues":[],"movements":[],"settings":{"hotel":"Hotel Staff Clinic","width":"80"}});
         db.execute("INSERT OR IGNORE INTO ledger(id,payload) VALUES(1,?1)", params![initial.to_string()]).map_err(|e| e.to_string())?;
@@ -35,6 +36,16 @@ impl Ledger {
     pub fn config(&self) -> Result<Option<Value>, String> {
         let payload: Option<String> = self.db.query_row("SELECT payload FROM sync_config WHERE id=1", [], |row| row.get(0)).optional().map_err(|e| e.to_string())?;
         payload.map(|s| serde_json::from_str(&s).map_err(|e| e.to_string())).transpose()
+    }
+
+    pub fn appearance(&self) -> Result<Value, String> {
+        let payload: Option<String> = self.db.query_row("SELECT payload FROM native_preferences WHERE id=1", [], |row| row.get(0)).optional().map_err(|e| e.to_string())?;
+        payload.map(|s| serde_json::from_str(&s).map_err(|e| e.to_string())).transpose().map(|v| v.unwrap_or_else(||json!({"dark":true,"font":"Default","scale":1.0,"printer":""})))
+    }
+
+    pub fn save_appearance(&self, appearance: &Value) -> Result<(), String> {
+        self.db.execute("INSERT INTO native_preferences(id,payload) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", params![appearance.to_string()]).map_err(|e|e.to_string())?;
+        Ok(())
     }
 
     pub fn events(&self) -> Result<Vec<Value>, String> {
@@ -81,6 +92,8 @@ mod tests {
     fn opens_old_schema_and_exports_scans() {
         let folder=std::env::temp_dir().join(format!("medledger-rust-{}",uuid::Uuid::new_v4()));
         let ledger=Ledger::open(&folder).unwrap();
+        ledger.save_appearance(&json!({"dark":false,"font":"Monospace","scale":1.2,"printer":"Test printer"})).unwrap();
+        assert_eq!(ledger.appearance().unwrap()["font"],"Monospace");
         let mut state=ledger.read().unwrap();
         state["medical"]=json!([{"id":"lab-1","kind":"lab","file":{"hash":"abc"}}]);
         ledger.db.execute("UPDATE ledger SET payload=?1 WHERE id=1",params![state.to_string()]).unwrap();
