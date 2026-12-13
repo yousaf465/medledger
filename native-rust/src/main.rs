@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod ledger;
 mod account;
+mod record;
+mod replication;
 use account::Account;
 use eframe::egui::{self, Color32, RichText};
 use ledger::Ledger;
@@ -37,7 +39,7 @@ impl App {
         Tab::Issue=>{ui.heading("Issue medicine");ui.colored_label(Color32::YELLOW,"Dispensing requires a signed-in account. The native Rust account and sync implementation is still under development.");},
         Tab::Medical=>{ui.heading("Employee medical profiles");ui.colored_label(Color32::YELLOW,"Medical data can be read in the native app. Editing and signed sync are not yet implemented.");ui.text_edit_singleline(&mut self.search);egui::ScrollArea::vertical().show(ui,|ui|{for m in self.rows("medical"){ui.label(format!("{} · {}",m["kind"].as_str().unwrap_or(""),m["employeeId"].as_str().unwrap_or("")));}});},
         Tab::Reports=>{ui.heading("Reports");ui.label("Reports are being ported to Rust.");},
-        Tab::Settings=>{ui.heading("Settings");ui.checkbox(&mut self.dark,"Dark mode");ui.add(egui::Slider::new(&mut self.font_scale,0.8..=1.6).text("Font size"));if ui.button("Refresh local records").clicked(){self.refresh();}if ui.button("Sign out").clicked(){self.account.logout();self.state=Value::Null;}ui.label(format!("Local data: {}",self.ledger.folder.display()));},
+        Tab::Settings=>{ui.heading("Settings");ui.checkbox(&mut self.dark,"Dark mode");ui.add(egui::Slider::new(&mut self.font_scale,0.8..=1.6).text("Font size"));if ui.button("Refresh local records").clicked(){self.refresh();}if ui.button("Export complete JSON backup").clicked(){if let Some(file)=rfd::FileDialog::new().set_file_name("MedLedger-backup.json").add_filter("MedLedger backup", &["json"]).save_file(){self.notice=match self.ledger.backup_to(&file){Ok(())=>format!("Backup saved: {}",file.display()),Err(e)=>e};}}if ui.button("Sign out").clicked(){self.account.logout();self.state=Value::Null;}ui.label(format!("Local data: {}",self.ledger.folder.display()));},
     }}
 }
 impl eframe::App for App {
