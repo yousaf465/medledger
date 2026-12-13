@@ -49,3 +49,16 @@ pub fn replay(base:&Value,events:&[Value],group:&str)->Result<(Value,Vec<String>
 }
 #[cfg(test)]
 mod tests{use super::*;#[test]fn captures_stock_and_history(){let a=json!({"employees":[],"medicines":[{"id":"m","stock":3,"name":"A","strength":"","batch":"B","expiry":"2099-01-01","unit":"Tab","minimum":0}],"settings":{"hotel":"H","width":"80"},"issues":[],"movements":[],"activity":[],"medical":[]});let mut b=a.clone();b["medicines"][0]["stock"]=json!(2);b["issues"]=json!([{"id":"r"}]);let d=diff(&a,&b);assert_eq!(d["stock"][0]["delta"],-1);assert_eq!(d["append"]["issues"][0]["id"],"r");}}
+
+#[cfg(test)]
+mod compatibility_tests {
+ use super::*;
+ #[test]
+ fn matches_docker_replay_fixture() {
+  let fixture:Value=serde_json::from_str(include_str!("../tests/replication.json")).unwrap();
+  let events=fixture["events"].as_array().unwrap();
+  let (actual,pending)=replay(&fixture["base"],events,fixture["group"].as_str().unwrap()).unwrap();
+  assert!(pending.is_empty());
+  assert_eq!(actual,fixture["expected"]);
+ }
+}
