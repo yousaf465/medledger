@@ -1,0 +1,19 @@
+name: Native Rust rewrite checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [native-rust-rewrite]
+    paths: ['native-rust/**', '.github/workflows/native-rust-check.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: native-rust
+      - run: cargo test --manifest-path native-rust/Cargo.toml
+      - run: cargo build --release --manifest-path native-rust/Cargo.toml
