@@ -3,6 +3,7 @@ mod ledger;
 mod account;
 mod record;
 mod replication;
+mod medical;
 use account::Account;
 use eframe::egui::{self, Color32, RichText};
 use ledger::Ledger;
