@@ -1,0 +1,66 @@
+name: Build Rust Windows desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-rust.yml'
+      - 'desktop/**'
+      - 'src-tauri/**'
+      - 'build.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm test
+      - name: Bundle private Node runtime for existing clinic records
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop/runtime | Out-Null
+          Copy-Item (Get-Command node).Source desktop/runtime/node.exe
+      - run: npm run package:win
+      - name: Collect installer and source
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (!$installer) { throw 'Tauri installer missing' }
+          Copy-Item $installer.FullName out/MedLedger-Rust-Setup.exe
+          git archive --format=zip --prefix=medledger/ HEAD -o out/MedLedger-Source.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-rust-downloads
+          path: out/*
+          retention-days: 7
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-rust-downloads
+          path: out
+      - name: Publish Windows release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          (cd out && sha256sum * > SHA256SUMS)
+          gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "MedLedger Windows $VERSION (Rust/Tauri)" --notes-file packaging/WINDOWS-RUST-NOTES.md
