@@ -1,6 +1,6 @@
 //! Docker sync protocol v1, shared with Android and the previous desktop app.
 //! The GUI does not call this module until differential replay validation is complete.
-use crate::{ledger::Ledger,replication};
+use crate::{files,ledger::Ledger,replication};
 use serde_json::{json,Value};
 use rusqlite::{params,OptionalExtension};
 use std::{collections::HashSet,time::Duration};
@@ -47,5 +47,10 @@ pub fn exchange(ledger:&mut Ledger)->Result<Value,String>{
   let pending:i64=ledger.db.query_row("SELECT COUNT(*) FROM central_outbox",[],|r|r.get(0)).map_err(|e|e.to_string())?;
   if response["more"]!=true&&pending==0{break;}
  }
- Ok(json!({"connected":connected,"cursor":c["cursor"]}))
+ let state=ledger.read()?;let mut pending_files=0;
+ for hash in files::pending(ledger,&state)?{let file=files::get(ledger,&hash)?;if request(&url,"/sync/medical-file",&json!({"op":"put","file":file}),Some(&token)).is_ok(){files::mark(ledger,&hash)?;}else{pending_files+=1;}}
+ for hash in files::missing(ledger,&state)?{match request(&url,"/sync/medical-file",&json!({"op":"get","hash":hash}),Some(&token)){Ok(file)=>{if files::put(ledger,&file,true).is_err(){pending_files+=1;}},Err(_)=>pending_files+=1}}
+ Ok(json!({"connected":connected,"cursor":c["cursor"],"pendingFiles":pending_files}))
 }
+#[allow(dead_code)]
+pub fn sample_draw(ledger:&mut Ledger,token:&str,kind:&str,month:&str)->Result<Value,String>{let c=config(ledger)?;let url=c["url"].as_str().ok_or("Missing server URL")?;let device_token=c["token"].as_str().ok_or("Missing device token")?;let request_id=uuid::Uuid::new_v4().to_string();let response=request(url,"/sync/sample-draw",&json!({"requestId":request_id,"data":{"type":kind,"month":month},"userToken":token}),Some(device_token))?;exchange(ledger)?;Ok(response)}
