@@ -69,7 +69,13 @@ test('Windows IPC requires sign-in and ignores forged dispenser/operator fields'
 test('Verified native accounts continue locally after Docker stops and retain signed edits for later sync',async()=>{
  const f=await fixture();try{
  await f.accounts.login({username:'admin',password:f.password});
- const local=f.store.read();f.app.store.save('employee',{name:'Offline staff',clock:'B001',department:'Housekeeping'});await f.central.sync();
+ f.app.store.save('employee',{name:'Offline staff',clock:'B001',department:'Housekeeping'});
+ // A background exchange can already be in progress; sync() then returns its
+ // current status before that exchange has applied the server's new employee.
+ for(let attempt=0;attempt<30&&!f.store.read().employees.some(e=>e.clock==='B001');attempt++){
+  await f.central.sync();await new Promise(r=>setTimeout(r,25));
+ }
+ assert(f.store.read().employees.some(e=>e.clock==='B001'),'The employee must reach the local replica before testing offline edits');
  await f.app.close();f.accounts.logout();
  await f.accounts.login({username:'admin',password:f.password});assert.equal(f.accounts.status().offline,true);
  const actor=f.accounts.require();f.store.sync.authProof=f.accounts.proof();const saved=f.store.save('medicalProfile',{employeeId:f.store.read().employees[0].id,status:'active',hiredOn:'',notes:'Offline'},null,{operator:actor.name,account:actor.username,role:actor.role,device:'Windows',source:'Windows'});assert(saved.state.medical.some(x=>x.notes==='Offline'));assert(f.central.info().pending>0);
