@@ -1,0 +1,35 @@
+name: Verify Docker image
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/docker-check.yml'
+      - 'Dockerfile'
+      - 'accounts-test.cjs'
+      - 'central-test.cjs'
+      - 'medical-test.cjs'
+      - 'web/**'
+      - 'ui/**'
+      - 'accounts*.cjs'
+      - 'central*.cjs'
+      - 'model.cjs'
+      - 'replication.cjs'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and run embedded server tests
+        run: docker build -t medledger-docker-check .
+      - name: Check container health
+        run: |
+          docker run -d --name medledger-check -e MEDLEDGER_PASSWORD="$(openssl rand -hex 24)" medledger-docker-check
+          for attempt in $(seq 1 30); do
+            if docker exec medledger-check node -e 'fetch("http://127.0.0.1:8080/healthz").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'; then exit 0; fi
+            sleep 2
+          done
+          docker logs medledger-check
+          exit 1
