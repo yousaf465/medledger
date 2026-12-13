@@ -91,7 +91,7 @@ impl App {
         Tab::Inventory=>self.inventory_screen(ui),
         Tab::Issue=>{ui_shell::card(self.dark).show(ui,|ui|self.issue(ui));},
         Tab::Medical=>{ui_shell::card(self.dark).show(ui,|ui|self.medical_screen(ui));},
-        Tab::Sampling=>{ui_shell::card(self.dark).show(ui,|ui|self.medical_screen(ui));},
+        Tab::Sampling=>self.sampling_screen(ui),
         Tab::Reports=>{ui_shell::card(self.dark).show(ui,|ui|{ui.heading("Dispensing reports");ui.horizontal(|ui|{for mode in ["daily","weekly","monthly"]{ui.selectable_value(&mut self.report_mode,mode.into(),mode);}});for row in reports::summary(&self.state,&self.report_mode){ui.label(format!("{} · {} slips · {} units",row.period,row.slips,row.quantity));}ui.separator();ui.heading("Medicine trends");for (name,qty) in reports::medicines(&self.state).into_iter().take(30){ui.label(format!("{name}: {qty}"));}});},
         Tab::Settings=>self.settings_screen(ui),
         Tab::Activity=>self.activity_screen(ui),
