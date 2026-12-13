@@ -20,3 +20,40 @@ jobs:
           workspaces: native-rust
       - run: cargo test --manifest-path native-rust/Cargo.toml
       - run: cargo build --release --manifest-path native-rust/Cargo.toml
+      - name: Package native preview installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $compiler = Get-Command makensis.exe -ErrorAction SilentlyContinue
+          $compilerPath = if ($compiler) { $compiler.Source } else { $null }
+          if (!$compiler) {
+            choco install nsis -y --no-progress
+            $compiler = Get-Item 'C:\Program Files (x86)\NSIS\makensis.exe' -ErrorAction SilentlyContinue
+            $compilerPath = if ($compiler) { $compiler.FullName } else { $null }
+          }
+          if (!$compilerPath) { throw 'NSIS compiler is unavailable' }
+          & $compilerPath native-rust/preview.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'Installer packaging failed' }
+          if (!(Test-Path out/MedLedger-Native-Preview-Setup.exe)) { throw 'Installer output missing' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medledger-native-preview-installer
+          path: out/MedLedger-Native-Preview-Setup.exe
+          retention-days: 14
+  preview:
+    needs: compile
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: medledger-native-preview-installer
+          path: out
+      - name: Publish test installer as prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "native-preview-${{ github.run_number }}" out/MedLedger-Native-Preview-Setup.exe --target "${{ github.sha }}" --title "MedLedger native Windows test build ${{ github.run_number }}" --prerelease --notes "Unsigned native Rust Windows test build. Stores data separately in %APPDATA%\\MedLedger Native Preview\\data. Use a disposable Docker server and test records. Excel import, backup restore and fitness certificate PDF are not yet implemented."

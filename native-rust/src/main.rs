@@ -96,7 +96,7 @@ impl eframe::App for App {
  fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});ctx.set_pixels_per_point(self.font_scale);if self.appearance_applied!=self.font_choice {let mut style=(*ctx.style()).clone();let family=if self.font_choice=="Monospace"{egui::FontFamily::Monospace}else{egui::FontFamily::Proportional};for font in style.text_styles.values_mut(){font.family=family.clone();}ctx.set_style(style);self.appearance_applied=self.font_choice.clone();}while let Ok(status)=self.sync_updates.try_recv(){self.sync_status=status;if self.account.user().is_some(){self.refresh();}}if self.last_refresh.elapsed()>Duration::from_secs(5){self.account.revalidate(&self.ledger);if self.account.user().is_some(){self.refresh();}self.last_refresh=Instant::now();}ctx.request_repaint_after(Duration::from_secs(2));egui::CentralPanel::default().show(ctx,|ui|{if !self.notice.is_empty(){ui.colored_label(Color32::YELLOW,&self.notice);}if self.account.user().is_none(){self.login(ui)}else{self.header(ui);self.content(ui);}});}
 }
 fn main()->eframe::Result {
- let data=std::env::var_os("APPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir).join("MedLedger Local").join("data");
+ let data=std::env::var_os("APPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir).join("MedLedger Native Preview").join("data");
  let ledger=Ledger::open(&data).expect("Cannot open clinic records");
  let app=App::new(ledger).expect("Cannot read clinic records");
  eframe::run_native("MedLedger",eframe::NativeOptions::default(),Box::new(|_|Ok(Box::new(app))))
