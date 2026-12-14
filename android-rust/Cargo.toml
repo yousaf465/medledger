@@ -8,8 +8,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "android-native-activity"] }
-winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "android-game-activity"] }
+winit = { version = "0.30", default-features = false, features = ["android-game-activity"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }

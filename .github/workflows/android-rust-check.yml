@@ -17,6 +17,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,i686-linux-android
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.13
       - name: Check Android Rust source
         run: |
           export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
@@ -32,7 +35,12 @@ jobs:
           export AR_i686_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
           export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$CC_i686_linux_android"
           cargo build --release --manifest-path android-rust/Cargo.toml --target i686-linux-android
-          python3 android-rust/build-apk.py
+          mkdir -p android-rust/app/src/main/jniLibs/arm64-v8a android-rust/app/src/main/jniLibs/x86 android-rust/out
+          cp android-rust/target/aarch64-linux-android/release/libmedledger_android.so android-rust/app/src/main/jniLibs/arm64-v8a/
+          cp android-rust/target/i686-linux-android/release/libmedledger_android.so android-rust/app/src/main/jniLibs/x86/
+          gradle -p android-rust :app:assembleRelease --no-daemon
+          cp android-rust/app/build/outputs/apk/release/app-release.apk android-rust/out/MedLedger-Rust-Android-Preview.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android-rust/out/MedLedger-Rust-Android-Preview.apk
       - uses: actions/upload-artifact@v4
         with:
           name: medledger-rust-android-test-apk
