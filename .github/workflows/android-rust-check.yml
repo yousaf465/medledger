@@ -20,4 +20,5 @@ jobs:
       - name: Check Android Rust source
         run: |
           export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
           cargo check --manifest-path android-rust/Cargo.toml --target aarch64-linux-android
