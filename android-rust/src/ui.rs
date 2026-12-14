@@ -1,6 +1,7 @@
 use crate::{account::Account, central, ledger::Ledger, mutation, reports};
 use eframe::egui::{self, Color32, RichText};
 use serde_json::{json, Value};
+use jni::{objects::{JObject, JString, JValue}, JavaVM};
 use std::{path::PathBuf, sync::mpsc::{self,Receiver,Sender}, time::{Duration, Instant}};
 
 const NAVY:Color32=Color32::from_rgb(25,46,76);
@@ -15,19 +16,20 @@ enum Page { Overview, Issue, Register, Inventory, Employees, Medical, Sampling, 
 impl Page { fn title(self)->&'static str {match self {Self::Overview=>"Overview",Self::Issue=>"Issue medicine",Self::Register=>"Dispensing register",Self::Inventory=>"Inventory",Self::Employees=>"Employees",Self::Medical=>"Medical profiles",Self::Sampling=>"Monthly sampling",Self::Reports=>"Reports & trends",Self::Activity=>"Activity log",Self::Movements=>"Stock movements",Self::Settings=>"Settings",Self::More=>"More"}} }
 #[derive(Default)]struct Item { query:String,id:String,quantity:u32,instructions:String }
 pub struct Clinic {
+    android_app:winit::platform::android::activity::AndroidApp,
     ledger:Option<Ledger>, account:Account, state:Value, page:Page, message:String,
     url:String, admin:String, pair_password:String, username:String, password:String,
     search:String, employee_query:String, employee_id:String, condition:String, items:Vec<Item>, receipt:Option<Value>,
     name:String,clock:String,department:String,medicine:String,strength:String,batch:String,expiry:String,unit:String,stock:String,minimum:String,
     selected:String,amount:String,report_period:String, medical_employee:String, medical_status:String, medical_mode:String, medical_date:String, medical_summary:String, medical_label:String, medical_purpose:String, medical_test:String, medical_draw:String, medical_decision:String, medical_designation:String, medical_registration:String, medical_restrictions:String, medical_expires:String, medical_reviewed:bool, sample_type:String, sample_month:String,
-    dark:bool, font_size:f32, font_choice:String, applied_font:String, last_refresh:Instant, sync_sender:Sender<String>,sync_receiver:Receiver<String>,sync_running:bool,live_started:bool,
+    dark:bool, font_size:f32, native_scale:f32, font_choice:String, applied_font:String, last_refresh:Instant, sync_sender:Sender<String>,sync_receiver:Receiver<String>,sync_running:bool,live_started:bool,
 }
 impl Clinic {
- pub fn new(cc:&eframe::CreationContext<'_>,folder:PathBuf)->Self {
+ pub fn new(cc:&eframe::CreationContext<'_>,folder:PathBuf,android_app:winit::platform::android::activity::AndroidApp)->Self {
   cc.egui_ctx.set_visuals(egui::Visuals::light());
   let (ledger,message)=match Ledger::open(folder){Ok(db)=>(Some(db),String::new()),Err(e)=>(None,e)};
   let state=ledger.as_ref().and_then(|l|l.read().ok()).unwrap_or(Value::Null);let appearance=ledger.as_ref().and_then(|l|l.appearance().ok()).unwrap_or(Value::Null);let (sync_sender,sync_receiver)=mpsc::channel();
-  Self {ledger,account:Account::new(),state,page:Page::Overview,message,url:String::new(),admin:"admin".into(),pair_password:String::new(),username:String::new(),password:String::new(),search:String::new(),employee_query:String::new(),employee_id:String::new(),condition:String::new(),items:vec![Item{quantity:1,..Default::default()}],receipt:None,name:String::new(),clock:String::new(),department:String::new(),medicine:String::new(),strength:String::new(),batch:String::new(),expiry:String::new(),unit:"tablets".into(),stock:String::new(),minimum:"10".into(),selected:String::new(),amount:String::new(),report_period:"daily".into(),medical_employee:String::new(),medical_status:"active".into(),medical_mode:"profile".into(),medical_date:(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m-%d").to_string(),medical_summary:String::new(),medical_label:String::new(),medical_purpose:"other".into(),medical_test:String::new(),medical_draw:String::new(),medical_decision:"Fit".into(),medical_designation:String::new(),medical_registration:String::new(),medical_restrictions:String::new(),medical_expires:String::new(),medical_reviewed:false,sample_type:"blood".into(),sample_month:(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m").to_string(),dark:appearance["dark"].as_bool().unwrap_or(false),font_size:appearance["scale"].as_f64().unwrap_or(1.0).clamp(0.85,1.5) as f32,font_choice:appearance["font"].as_str().unwrap_or("Roboto").into(),applied_font:String::new(),last_refresh:Instant::now(),sync_sender,sync_receiver,sync_running:false,live_started:false}
+  Self {android_app,ledger,account:Account::new(),state,page:Page::Overview,message,url:String::new(),admin:"admin".into(),pair_password:String::new(),username:String::new(),password:String::new(),search:String::new(),employee_query:String::new(),employee_id:String::new(),condition:String::new(),items:vec![Item{quantity:1,..Default::default()}],receipt:None,name:String::new(),clock:String::new(),department:String::new(),medicine:String::new(),strength:String::new(),batch:String::new(),expiry:String::new(),unit:"tablets".into(),stock:String::new(),minimum:"10".into(),selected:String::new(),amount:String::new(),report_period:"daily".into(),medical_employee:String::new(),medical_status:"active".into(),medical_mode:"profile".into(),medical_date:(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m-%d").to_string(),medical_summary:String::new(),medical_label:String::new(),medical_purpose:"other".into(),medical_test:String::new(),medical_draw:String::new(),medical_decision:"Fit".into(),medical_designation:String::new(),medical_registration:String::new(),medical_restrictions:String::new(),medical_expires:String::new(),medical_reviewed:false,sample_type:"blood".into(),sample_month:(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m").to_string(),dark:appearance["dark"].as_bool().unwrap_or(false),font_size:appearance["scale"].as_f64().unwrap_or(1.0).clamp(0.85,1.5) as f32,native_scale:android_app.config().density().map(|dpi|dpi as f32/160.0).unwrap_or(1.0).clamp(1.0,4.0),font_choice:appearance["font"].as_str().unwrap_or("Roboto").into(),applied_font:String::new(),last_refresh:Instant::now(),sync_sender,sync_receiver,sync_running:false,live_started:false}
  }
  fn ledger(&self)->Option<&Ledger>{self.ledger.as_ref()}
  fn refresh(&mut self){if let Some(l)=self.ledger(){match l.read(){Ok(s)=>self.state=s,Err(e)=>self.message=e}}}
@@ -39,9 +41,68 @@ impl Clinic {
  fn field(ui:&mut egui::Ui,label:&str,value:&mut String){ui.label(RichText::new(label).strong().color(if ui.visuals().dark_mode{Color32::WHITE}else{NAVY}));ui.add_sized([ui.available_width(),45.0],egui::TextEdit::singleline(value));ui.add_space(9.0);}
  fn panel(ui:&mut egui::Ui,body:impl FnOnce(&mut egui::Ui)){let fill=if ui.visuals().dark_mode{Color32::from_rgb(29,39,47)}else{CARD};egui::Frame::new().fill(fill).stroke(egui::Stroke::new(1.0,LINE)).corner_radius(14).inner_margin(16).show(ui,body);ui.add_space(12.0);}
  fn select(ui:&mut egui::Ui,id:&str,selected:&mut String,rows:&[Value],label:impl Fn(&Value)->String){let caption=rows.iter().find(|r|r["id"]==*selected).map(&label).unwrap_or_else(||"Select…".into());egui::ComboBox::from_id_salt(id).selected_text(caption).width(ui.available_width()).show_ui(ui,|ui|{for row in rows{let id=row["id"].as_str().unwrap_or("");ui.selectable_value(selected,id.to_owned(),label(row));}});ui.add_space(9.0);}
- fn authenticate(&mut self,ui:&mut egui::Ui){let Some(ledger)=self.ledger() else{ui.label(&self.message);return};let paired=ledger.config().ok().flatten().is_some();ui.heading(if paired{"Sign in"}else{"Connect your clinic"});ui.label(if paired{"Your local records work while Docker is offline."}else{"An administrator connects this device once. Existing records must be migrated to the server first."});ui.add_space(12.0);
-  if !paired{Self::field(ui,"Docker server URL",&mut self.url);Self::field(ui,"Administrator username",&mut self.admin);ui.label("Administrator password");ui.add_sized([ui.available_width(),45.0],egui::TextEdit::singleline(&mut self.pair_password).password(true));ui.add_space(14.0);if Self::button(ui,"Connect device"){if let Some(l)=self.ledger.as_mut(){self.message=match central::pair(l,&self.url,&self.admin,&self.pair_password){Ok(_)=>{self.pair_password.clear();"Device connected. Sign in below.".into()},Err(e)=>e};self.refresh();}}}
-  else{Self::field(ui,"Username",&mut self.username);ui.label("Password");ui.add_sized([ui.available_width(),45.0],egui::TextEdit::singleline(&mut self.password).password(true));ui.add_space(14.0);if Self::button(ui,"Sign in"){if let Some(l)=self.ledger.as_ref(){self.message=match self.account.login(l,&self.username,&self.password,false){Ok(())=>{self.password.clear();self.refresh();String::new()},Err(e)=>e};}}if ui.button("Sign in offline").clicked(){if let Some(l)=self.ledger.as_ref(){self.message=match self.account.login(l,&self.username,&self.password,true){Ok(())=>{self.password.clear();self.refresh();String::new()},Err(e)=>e};}}}
+ fn clipboard_text(&self)->Result<String,String>{
+  // AndroidApp owns the Activity global reference for the duration of this call.
+  let vm=unsafe{JavaVM::from_raw(self.android_app.vm_as_ptr() as _)}.map_err(|e|e.to_string())?;
+  let mut env=vm.attach_current_thread().map_err(|e|e.to_string())?;
+  let activity=unsafe{JObject::from_raw(self.android_app.activity_as_ptr() as _)};
+  let result=(|| -> jni::errors::Result<String> {
+   let service=env.new_string("clipboard")?;
+   let manager=env.call_method(&activity,"getSystemService","(Ljava/lang/String;)Ljava/lang/Object;",&[JValue::Object(&JObject::from(service))])?.l()?;
+   if manager.is_null(){return Ok(String::new());}
+   let clip=env.call_method(&manager,"getPrimaryClip","()Landroid/content/ClipData;",&[])?.l()?;
+   if clip.is_null(){return Ok(String::new());}
+   let count=env.call_method(&clip,"getItemCount","()I",&[])?.i()?;
+   if count==0{return Ok(String::new());}
+   let item=env.call_method(&clip,"getItemAt","(I)Landroid/content/ClipData$Item;",&[JValue::Int(0)])?.l()?;
+   let chars=env.call_method(&item,"coerceToText","(Landroid/content/Context;)Ljava/lang/CharSequence;",&[JValue::Object(&activity)])?.l()?;
+   let string=env.call_method(&chars,"toString","()Ljava/lang/String;",&[])?.l()?;
+   Ok(env.get_string(&JString::from(string))?.into())
+  })();
+  std::mem::forget(activity); // JNI global reference belongs to AndroidApp.
+  result.map_err(|e|e.to_string())
+ }
+ fn authenticate(&mut self,ui:&mut egui::Ui){
+  let Some(ledger)=self.ledger() else{ui.label(&self.message);return};
+  let paired=ledger.config().ok().flatten().is_some();
+  ui.add_space(45.0);
+  let width=ui.available_width().min(430.0);
+  ui.vertical_centered(|ui|{
+   ui.set_width(width);
+   egui::Frame::new().fill(CARD).stroke(egui::Stroke::new(1.0,LINE)).corner_radius(20).inner_margin(egui::Margin::symmetric(24,32)).show(ui,|ui|{
+    ui.set_min_width((width-48.0).max(220.0));
+    ui.label(RichText::new("MedLedger").size(36.0).strong().color(TEAL));
+    ui.add_space(20.0);
+    ui.label(RichText::new(if paired{"Hotel clinic · Sign in to your server"}else{"Hotel clinic · Connect your server"}).size(18.0).color(NAVY));
+    ui.add_space(24.0);
+    if !paired{
+     Self::field(ui,"Docker server URL",&mut self.url);
+     if ui.button("Paste server URL").clicked(){match self.clipboard_text(){Ok(text) if !text.trim().is_empty()=>self.url=text.trim().to_owned(),Ok(_)=>self.message="Clipboard is empty. Copy the server address first.".into(),Err(e)=>self.message=format!("Cannot read clipboard: {e}")}}
+     ui.label(RichText::new("Example: http://192.168.18.39:8085").small().color(MUTED));
+     ui.add_space(13.0);
+     Self::field(ui,"Administrator username",&mut self.admin);
+     ui.label(RichText::new("Administrator password").color(NAVY));
+     ui.add_sized([ui.available_width(),48.0],egui::TextEdit::singleline(&mut self.pair_password).password(true));
+     ui.add_space(20.0);
+     if Self::button(ui,"Connect device"){
+      if let Some(l)=self.ledger.as_mut(){self.message=match central::pair(l,&self.url,&self.admin,&self.pair_password){Ok(_)=>{self.pair_password.clear();"Device connected. Sign in below.".into()},Err(e)=>e};self.refresh();}
+     }
+     ui.add_space(14.0);
+     ui.label(RichText::new("An administrator connects this device once. Migrate existing records before pairing.").color(MUTED));
+    }else{
+     Self::field(ui,"Username",&mut self.username);
+     ui.label(RichText::new("Password").color(NAVY));
+     ui.add_sized([ui.available_width(),48.0],egui::TextEdit::singleline(&mut self.password).password(true));
+     ui.add_space(20.0);
+     if Self::button(ui,"Sign in"){
+      if let Some(l)=self.ledger.as_ref(){self.message=match self.account.login(l,&self.username,&self.password,false){Ok(())=>{self.password.clear();self.refresh();String::new()},Err(e)=>e};}
+     }
+     if ui.button("Sign in offline").clicked(){if let Some(l)=self.ledger.as_ref(){self.message=match self.account.login(l,&self.username,&self.password,true){Ok(())=>{self.password.clear();self.refresh();String::new()},Err(e)=>e};}}
+     ui.add_space(12.0);
+     ui.label(RichText::new("Use the credentials configured by your clinic administrator. Local records remain available offline.").color(MUTED));
+    }
+   });
+  });
  }
  fn overview(&mut self,ui:&mut egui::Ui){let count=|key:&str|self.state[key].as_array().map_or(0,Vec::len);Self::panel(ui,|ui|{ui.heading("Hotel Staff Clinic");ui.label("Employee health & medicine");ui.add_space(12.0);ui.label(format!("{} employees   ·   {} medicine batches   ·   {} dispensing slips",count("employees"),count("medicines"),count("issues")));});Self::panel(ui,|ui|{ui.heading("Recent dispensing");for r in self.state["issues"].as_array().into_iter().flatten().take(5){ui.label(format!("{} · {} · {}",r["number"].as_str().unwrap_or(""),r["employee"]["name"].as_str().unwrap_or(""),r["staff"].as_str().unwrap_or("")));ui.separator();}});if Self::button(ui,"+ Issue medicine"){self.page=Page::Issue;}}
  fn issue(&mut self,ui:&mut egui::Ui){let employees=self.state["employees"].as_array().cloned().unwrap_or_default();let medicines=self.state["medicines"].as_array().cloned().unwrap_or_default();Self::panel(ui,|ui|{Self::field(ui,"Search employees · Clock ID or name",&mut self.employee_query);let q=self.employee_query.trim().to_lowercase();if let Some(exact)=employees.iter().find(|r|r["clock"].as_str().is_some_and(|s|s.eq_ignore_ascii_case(&q))){self.employee_id=exact["id"].as_str().unwrap_or("").to_owned();}let options:Vec<_>=employees.iter().filter(|r|q.is_empty()||r["clock"].as_str().unwrap_or("").to_lowercase().contains(&q)||r["name"].as_str().unwrap_or("").to_lowercase().contains(&q)).cloned().collect();ui.label("Employee · clock ID");Self::select(ui,"issue-employee",&mut self.employee_id,&options,|r|format!("{} · {}",r["name"].as_str().unwrap_or(""),r["clock"].as_str().unwrap_or("")));Self::field(ui,"Disease / symptom (optional)",&mut self.condition);let q=self.condition.trim().to_lowercase();let mut suggestions=CONDITIONS.iter().map(|s|s.to_string()).collect::<Vec<_>>();for r in self.state["issues"].as_array().into_iter().flatten(){if let Some(name)=r["condition"].as_str(){if !name.is_empty()&&!suggestions.iter().any(|s|s.eq_ignore_ascii_case(name)){suggestions.push(name.into());}}}if !q.is_empty(){for name in suggestions.iter().filter(|s|s.to_lowercase().contains(&q)).take(6){if ui.button(name).clicked(){self.condition=name.clone();}}}ui.label(RichText::new("Choose a suggestion or enter your own.").small().color(MUTED));});
@@ -72,8 +133,8 @@ impl Clinic {
  fn history(&mut self,ui:&mut egui::Ui,key:&str){for row in self.rows(key){Self::panel(ui,|ui|{ui.label(format!("{} · {} · {}",row["at"].as_str().unwrap_or(""),row["action"].as_str().or_else(||row["type"].as_str()).unwrap_or(""),row["target"].as_str().or_else(||row["medicine"].as_str()).unwrap_or("")));});}}
 }
 impl eframe::App for Clinic {
- fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});ctx.set_pixels_per_point(self.font_size);if self.applied_font!=self.font_choice{let mut fonts=egui::FontDefinitions::default();let filename=match self.font_choice.as_str(){"Roboto"=>"Roboto-Regular.ttf","Noto Serif"=>"NotoSerif-Regular.ttf","Monospace"=>"DroidSansMono.ttf",_=>""};if let Ok(bytes)=std::fs::read(format!("/system/fonts/{filename}")){fonts.font_data.insert("android-selected".into(),egui::FontData::from_owned(bytes).into());fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"android-selected".into());}ctx.set_fonts(fonts);self.applied_font=self.font_choice.clone();}while let Ok(status)=self.sync_receiver.try_recv(){if status=="wake"{self.sync();continue;}self.message=status;self.sync_running=false;self.refresh();}self.start_live();if self.last_refresh.elapsed()>Duration::from_secs(15){if let Some(l)=self.ledger.as_ref(){self.account.revalidate(l);}if self.account.user().is_some(){self.sync();}self.last_refresh=Instant::now();}ctx.request_repaint_after(Duration::from_secs(15));
-  egui::TopBottomPanel::top("mast").frame(egui::Frame::new().fill(NAVY).inner_margin(egui::Margin::symmetric(18,12))).show(ctx,|ui|{ui.horizontal(|ui|{ui.label(RichText::new("✚").size(25.0).color(Color32::from_rgb(201,232,216)));ui.vertical(|ui|{ui.label(RichText::new("MedLedger").size(19.0).strong().color(Color32::WHITE));ui.label(RichText::new("Hotel Staff Clinic").size(11.0).color(Color32::LIGHT_GRAY));});});});
+ fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){ctx.set_visuals(if self.dark&&self.account.user().is_some(){egui::Visuals::dark()}else{egui::Visuals::light()});ctx.set_pixels_per_point(self.native_scale*self.font_size);if self.applied_font!=self.font_choice{let mut fonts=egui::FontDefinitions::default();let filename=match self.font_choice.as_str(){"Roboto"=>"Roboto-Regular.ttf","Noto Serif"=>"NotoSerif-Regular.ttf","Monospace"=>"DroidSansMono.ttf",_=>""};if let Ok(bytes)=std::fs::read(format!("/system/fonts/{filename}")){fonts.font_data.insert("android-selected".into(),egui::FontData::from_owned(bytes).into());fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"android-selected".into());}ctx.set_fonts(fonts);self.applied_font=self.font_choice.clone();}while let Ok(status)=self.sync_receiver.try_recv(){if status=="wake"{self.sync();continue;}self.message=status;self.sync_running=false;self.refresh();}self.start_live();if self.last_refresh.elapsed()>Duration::from_secs(15){if let Some(l)=self.ledger.as_ref(){self.account.revalidate(l);}if self.account.user().is_some(){self.sync();}self.last_refresh=Instant::now();}ctx.request_repaint_after(Duration::from_secs(15));
+  if self.account.user().is_some(){egui::TopBottomPanel::top("mast").frame(egui::Frame::new().fill(NAVY).inner_margin(egui::Margin::symmetric(18,12))).show(ctx,|ui|{ui.add_space(24.0);ui.horizontal(|ui|{ui.label(RichText::new("✚").size(25.0).color(Color32::from_rgb(201,232,216)));ui.vertical(|ui|{ui.label(RichText::new("MedLedger").size(19.0).strong().color(Color32::WHITE));ui.label(RichText::new("Hotel Staff Clinic").size(11.0).color(Color32::LIGHT_GRAY));});});});}
   if self.account.user().is_some(){egui::TopBottomPanel::bottom("dock").frame(egui::Frame::new().fill(if self.dark{Color32::from_rgb(29,39,47)}else{CARD}).stroke(egui::Stroke::new(1.0,LINE)).inner_margin(egui::Margin::symmetric(7,8))).show(ctx,|ui|{ui.columns(5,|columns|{for (index,(page,label)) in [(Page::Overview,"Home"),(Page::Issue,"Issue"),(Page::Inventory,"Stock"),(Page::Medical,"Medical"),(Page::More,"More")].iter().enumerate(){if columns[index].add_sized([columns[index].available_width(),48.0],egui::Button::new(RichText::new(*label).color(if self.page==*page{TEAL}else{MUTED})).fill(if self.page==*page{Color32::from_rgb(232,242,236)}else{if self.dark{Color32::from_rgb(29,39,47)}else{CARD}}).frame(false)).clicked(){self.page=*page;self.search.clear();}}});});}
   egui::CentralPanel::default().frame(egui::Frame::new().fill(if self.dark{Color32::from_rgb(17,25,30)}else{PAPER}).inner_margin(egui::Margin::symmetric(15,17))).show(ctx,|ui|{egui::ScrollArea::vertical().show(ui,|ui|{ui.set_max_width(760.0);if !self.message.is_empty(){Self::panel(ui,|ui|{ui.colored_label(TEAL,&self.message);});}if self.account.user().is_none(){self.authenticate(ui);return;}ui.label(RichText::new("CLINIC WORKSPACE").size(11.0).strong().color(TEAL));ui.heading(RichText::new(self.page.title()).size(28.0).color(if self.dark{Color32::WHITE}else{NAVY}));ui.add_space(17.0);match self.page{Page::Overview=>self.overview(ui),Page::Issue=>self.issue(ui),Page::Register=>self.list(ui,"issues"),Page::Inventory=>self.inventory(ui),Page::Employees=>self.employees(ui),Page::Medical=>self.medical(ui),Page::Sampling=>self.sampling(ui),Page::Reports=>self.reports(ui),Page::Activity=>self.history(ui,"activity"),Page::Movements=>self.history(ui,"movements"),Page::Settings=>self.settings(ui),Page::More=>{for page in [Page::Register,Page::Employees,Page::Sampling,Page::Reports,Page::Activity,Page::Movements,Page::Settings]{if Self::button(ui,page.title()){self.page=page;}}}};});});
  }

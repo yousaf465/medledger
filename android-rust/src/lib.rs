@@ -15,9 +15,9 @@ mod ui;
 #[no_mangle]
 pub fn android_main(app: winit::platform::android::activity::AndroidApp) {
     let folder = app.internal_data_path().expect("private Android storage").join("medledger");
-    let options = eframe::NativeOptions { android_app: Some(app), ..Default::default() };
+    let options = eframe::NativeOptions { android_app: Some(app.clone()), ..Default::default() };
     let result = eframe::run_native("MedLedger", options, Box::new(move |cc| {
-        Ok(Box::new(ui::Clinic::new(cc, folder.clone())))
+        Ok(Box::new(ui::Clinic::new(cc, folder.clone(), app.clone())))
     }));
     if let Err(error) = result { eprintln!("MedLedger Android: {error}"); }
 }
