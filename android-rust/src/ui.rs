@@ -68,8 +68,8 @@ impl Clinic {
   let paired=ledger.config().ok().flatten().is_some();
   ui.add_space(45.0);
   let width=ui.available_width().min(430.0);
-  ui.vertical_centered(|ui|{
-   ui.set_width(width);
+  ui.vertical(|ui|{
+   ui.set_max_width(width);
    egui::Frame::new().fill(CARD).stroke(egui::Stroke::new(1.0,LINE)).corner_radius(20).inner_margin(egui::Margin::symmetric(24,32)).show(ui,|ui|{
     ui.set_min_width((width-48.0).max(220.0));
     ui.label(RichText::new("MedLedger").size(36.0).strong().color(TEAL));
