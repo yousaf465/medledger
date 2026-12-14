@@ -8,7 +8,7 @@ on:
       - 'native-rust/src/**'
       - '.github/workflows/android-rust-check.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -38,3 +38,10 @@ jobs:
           name: medledger-rust-android-test-apk
           path: android-rust/out/MedLedger-Rust-Android-Preview.apk
           retention-days: 7
+      - name: Publish disposable test preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "android-rust-preview-${GITHUB_RUN_NUMBER}" android-rust/out/MedLedger-Rust-Android-Preview.apk \
+            --target "$GITHUB_SHA" --prerelease --title "MedLedger native Rust Android test preview" \
+            --notes "Separate test app with disposable signing. It cannot replace the current Android app or upgrade earlier test previews. Use a disposable Docker clinic. Scans, printing, Drive export, conflict resolution and migration are not complete."
