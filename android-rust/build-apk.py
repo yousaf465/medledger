@@ -10,6 +10,7 @@ SDK = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT", 
 TOOLS = SDK / "build-tools/35.0.0"
 PLATFORM = SDK / "platforms/android-35/android.jar"
 LIB = ROOT / "target/aarch64-linux-android/release/libmedledger_android.so"
+EMULATOR_LIB = ROOT / "target/i686-linux-android/release/libmedledger_android.so"
 OUT = ROOT / "out"
 OUT.mkdir(exist_ok=True)
 
@@ -25,6 +26,8 @@ with tempfile.TemporaryDirectory() as tmp:
         "--min-sdk-version", "26", "--target-sdk-version", "35")
     with zipfile.ZipFile(unsigned, "a", zipfile.ZIP_STORED) as apk:
         apk.write(LIB, "lib/arm64-v8a/libmedledger_android.so")
+        if EMULATOR_LIB.is_file():
+            apk.write(EMULATOR_LIB, "lib/x86/libmedledger_android.so")
     aligned = OUT / "aligned.apk"
     run(TOOLS / "zipalign", "-f", "4", unsigned, aligned)
     password = "medledger-rust-preview-only"

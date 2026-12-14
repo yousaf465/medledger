@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,i686-linux-android
       - name: Check Android Rust source
         run: |
           export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
@@ -28,6 +28,10 @@ jobs:
           export AR_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
           cargo build --release --manifest-path android-rust/Cargo.toml --target aarch64-linux-android
+          export CC_i686_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android26-clang"
+          export AR_i686_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$CC_i686_linux_android"
+          cargo build --release --manifest-path android-rust/Cargo.toml --target i686-linux-android
           python3 android-rust/build-apk.py
       - uses: actions/upload-artifact@v4
         with:
