@@ -1,0 +1,23 @@
+name: Check native Rust Android preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-rust-preview]
+    paths:
+      - 'android-rust/**'
+      - 'native-rust/src/**'
+      - '.github/workflows/android-rust-check.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Check Android Rust source
+        run: |
+          export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          cargo check --manifest-path android-rust/Cargo.toml --target aarch64-linux-android
