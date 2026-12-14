@@ -19,7 +19,7 @@ fn normalized(v:&Value)->Value{let mut v=v.clone();for k in ["syncEnabled","sync
 #[allow(dead_code)]
 pub fn pair(ledger:&mut Ledger,url:&str,username:&str,password:&str)->Result<Value,String>{
  let url=safe_url(url)?;let old=ledger.config()?;if let Some(c)=&old{if c["mode"]=="central"&&c["url"]!=url{return Err("Keep the same server URL for an existing clinic.".into());}}
- let data=json!({"username":username,"password":password,"device":old.as_ref().and_then(|c|c["device"].as_str()),"name":hostname(),"kind":"Windows"});let remote=request(&url,"/sync/pair",&data,None)?;
+ let data=json!({"username":username,"password":password,"device":old.as_ref().and_then(|c|c["device"].as_str()),"name":hostname(),"kind":if cfg!(target_os="android"){"Android"}else{"Windows"}});let remote=request(&url,"/sync/pair",&data,None)?;
  if remote["protocol"]!=1{return Err("Unsupported server sync protocol.".into());}let group=remote["group"].as_str().ok_or("Missing clinic identity")?;
  let base=&remote["base"];let events=remote["events"].as_array().ok_or("Incomplete server history")?;
  let (state,pending)=replication::replay(base,events,group)?;if !pending.is_empty(){return Err("Incomplete server snapshot.".into());}

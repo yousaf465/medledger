@@ -28,7 +28,7 @@ pub fn mutate(before:&Value,action:&str,data:&Value,operator:&str,account:&str,r
  _=>return Err(format!("Action {action} is not yet ported to the native Rust app.")),
  }
  let target=match action{"issue"=>receipt.as_ref().map(|r|r["employee"]["name"].as_str().unwrap_or("").to_string()).unwrap_or_default(),"medicine"=>text(&data["name"]),"employee"=>text(&data["name"]),_=>String::new()};
- let activity=json!({"id":id(),"at":at,"action":action,"target":target,"operator":operator,"source":"Windows","device":device,"account":account,"reason":data["reason"].as_str().unwrap_or(""),"changes":changes});
+ let activity=json!({"id":id(),"at":at,"action":action,"target":target,"operator":operator,"source":if cfg!(target_os="android"){"Android"}else{"Windows"},"device":device,"account":account,"reason":data["reason"].as_str().unwrap_or(""),"changes":changes});
  if !["admin","staff","clinician"].contains(&role){return Err("Invalid account role.".into());}
  state["activity"].as_array_mut().ok_or("Missing activity records")?.insert(0,activity);
  Ok((state,receipt))
@@ -42,8 +42,8 @@ mod tests{
  fn issue_changes_stock_and_keeps_signed_operator(){
   let (s,_)=mutate(&state(),"employee",&json!({"name":"A","clock":"C1","department":"Kitchen"}),"Dr A","doctor","clinician","PC").unwrap();
   let (s,_)=mutate(&s,"medicine",&json!({"name":"Tablet","batch":"B1","expiry":"2099-01-01","unit":"Tab","stock":"10","minimum":"1","staff":"Dr A"}),"Dr A","doctor","clinician","PC").unwrap();
-  let (out,receipt)=mutate(&s,"issue",&json!({"employee":s["employees"][0]["id"],"staff":"Imposter","items":[{"id":s["medicines"][0]["id"],"quantity":2}]}),"Dr A","doctor","clinician","PC").unwrap();
-  assert_eq!(receipt.unwrap()["staff"],"Dr A");assert_eq!(out["medicines"][0]["stock"],8);assert_eq!(out["movements"][0]["quantity"],-2);
+  let (out,receipt)=mutate(&s,"issue",&json!({"employee":s["employees"][0]["id"],"condition":"Sore throat","staff":"Imposter","items":[{"id":s["medicines"][0]["id"],"quantity":2}]}),"Dr A","doctor","clinician","PC").unwrap();
+  let slip=receipt.unwrap();assert_eq!(slip["staff"],"Dr A");assert_eq!(slip["condition"],"Sore throat");assert_eq!(out["medicines"][0]["stock"],8);assert_eq!(out["movements"][0]["quantity"],-2);
   assert_eq!(s["medicines"][0]["stock"],10);
  }
  #[test]
