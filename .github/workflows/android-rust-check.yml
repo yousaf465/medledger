@@ -22,3 +22,15 @@ jobs:
           export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           export AR_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
           cargo check --manifest-path android-rust/Cargo.toml --target aarch64-linux-android
+      - name: Build arm64 library and package test APK
+        run: |
+          export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          cargo build --release --manifest-path android-rust/Cargo.toml --target aarch64-linux-android
+          python3 android-rust/build-apk.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medledger-rust-android-test-apk
+          path: android-rust/out/MedLedger-Rust-Android-Preview.apk
+          retention-days: 7
