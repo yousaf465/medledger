@@ -271,6 +271,8 @@ impl eframe::App for Clinic {
   ctx.request_repaint_after(Duration::from_secs(15));
   if self.account.user().is_some(){
    egui::TopBottomPanel::top("mast").frame(egui::Frame::new().fill(surface(dark)).inner_margin(egui::Margin::symmetric(16,10))).show(ctx,|ui|{
+    // GameActivity draws beneath the Android status bar on some devices.
+    ui.add_space(24.0);
     ui.horizontal(|ui|{
      ui.label(RichText::new("✚").size(29.0).strong().color(accent(dark)));
      ui.label(RichText::new("MedLedger.").size(22.0).strong().color(foreground(dark)));
