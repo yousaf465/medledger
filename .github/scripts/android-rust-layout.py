@@ -16,7 +16,7 @@ def snap(name):
     rows = list(csv.DictReader(run('tesseract', f'{name}.png', 'stdout', 'tsv').splitlines(), delimiter='\t'))
     groups = {}
     for row in rows:
-        text = row['text'].strip()
+        text = (row['text'] or '').strip()
         if text:
             key = tuple(row[k] for k in ('page_num', 'block_num', 'par_num', 'line_num'))
             groups.setdefault(key, []).append(row)
