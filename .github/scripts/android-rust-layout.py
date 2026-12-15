@@ -89,9 +89,11 @@ if __name__ == '__main__':
     tap_label('Issue medicine', name='overview')
     groups = snap('issue-screen')
     screen_text = ' '.join(r['text'] for g in groups for r in g)
-    for expected in ('Issue medicine', 'Search employees', 'Employee', 'Disease', 'Medicine 1', 'Search medicine'):
+    for expected in ('Issue medicine', 'Search employees', 'Employee', 'Disease', 'Medicine 1'):
         assert expected.casefold() in screen_text.casefold(), (expected, screen_text)
     check_visible('Menu', 'issue-menu')
+    scroll_down()
+    check_visible('Search medicine', 'issue-medicine')
     for _ in range(3):
         scroll_down()
     check_visible('Confirm & create slip', 'issue-bottom')
