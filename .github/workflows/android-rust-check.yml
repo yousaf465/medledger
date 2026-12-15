@@ -45,7 +45,11 @@ jobs:
           mkdir -p android-rust/app/src/main/jniLibs/arm64-v8a android-rust/app/src/main/jniLibs/x86 android-rust/out
           cp android-rust/target/aarch64-linux-android/release/libmedledger_android.so android-rust/app/src/main/jniLibs/arm64-v8a/
           cp android-rust/target/i686-linux-android/release/libmedledger_android.so android-rust/app/src/main/jniLibs/x86/
-          gradle -p android-rust :app:assembleRelease --no-daemon
+          for attempt in 1 2 3 4; do
+            if gradle -p android-rust :app:assembleRelease --no-daemon; then break; fi
+            if [ "$attempt" -eq 4 ]; then exit 1; fi
+            sleep $((attempt * 20))
+          done
           cp android-rust/app/build/outputs/apk/release/app-release.apk android-rust/out/MedLedger-Rust-Android-Preview.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android-rust/out/MedLedger-Rust-Android-Preview.apk
       - uses: actions/upload-artifact@v4
