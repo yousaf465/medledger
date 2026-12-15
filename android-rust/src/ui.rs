@@ -2,7 +2,22 @@ use crate::{account::Account, central, ledger::Ledger, mutation, reports};
 use eframe::egui::{self, Color32, RichText};
 use serde_json::{json, Value};
 use jni::{objects::{JObject, JString, JValue}, JavaVM};
-use std::{path::PathBuf, sync::mpsc::{self,Receiver,Sender}, time::{Duration, Instant}};
+use std::{path::PathBuf, sync::{mpsc::{self,Receiver,Sender},Mutex,OnceLock}, time::{Duration, Instant}};
+
+static TEXT_RESULT:OnceLock<Mutex<Option<(String,String)>>> = OnceLock::new();
+static REPAINT:OnceLock<egui::Context> = OnceLock::new();
+static ANDROID_APP:OnceLock<winit::platform::android::activity::AndroidApp> = OnceLock::new();
+
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_local_medledger_rustpreview_MainActivity_deliverText(
+ mut env:jni::JNIEnv, _class:jni::objects::JClass, key:JString, value:JString
+){
+ if let (Ok(key),Ok(value))=(env.get_string(&key),env.get_string(&value)){
+  *TEXT_RESULT.get_or_init(||Mutex::new(None)).lock().unwrap()=Some((key.into(),value.into()));
+  if let Some(ctx)=REPAINT.get(){ctx.request_repaint();}
+ }
+}
 
 const NAVY:Color32=Color32::from_rgb(25,46,76);
 const TEAL:Color32=Color32::from_rgb(18,103,88);
@@ -26,6 +41,8 @@ pub struct Clinic {
 }
 impl Clinic {
  pub fn new(cc:&eframe::CreationContext<'_>,folder:PathBuf,android_app:winit::platform::android::activity::AndroidApp)->Self {
+  let _=REPAINT.set(cc.egui_ctx.clone());
+  let _=ANDROID_APP.set(android_app.clone());
   cc.egui_ctx.set_visuals(egui::Visuals::light());
   let (ledger,message)=match Ledger::open(folder){Ok(db)=>(Some(db),String::new()),Err(e)=>(None,e)};
   let native_scale=android_app.config().density().map(|dpi|dpi as f32/160.0).unwrap_or(1.0).clamp(1.0,4.0);
@@ -39,7 +56,28 @@ impl Clinic {
  fn start_live(&mut self){if self.live_started{return;}let Some(l)=self.ledger.as_ref() else{return};let Ok(Some(c))=l.config() else{return};let Some(url)=c["url"].as_str().map(str::to_owned) else{return};let Some(token)=c["token"].as_str().map(str::to_owned) else{return};self.live_started=true;let sender=self.sync_sender.clone();std::thread::spawn(move||{loop{let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(120)).build();if let Ok(client)=client{if let Ok(response)=client.get(format!("{url}/sync/live")).bearer_auth(&token).send(){if response.status().is_success(){use std::io::{BufRead,BufReader};for line in BufReader::new(response).lines(){match line{Ok(line) if line.starts_with("data:")=>{let _=sender.send("wake".into());},Ok(_)=>{},Err(_)=>break}}}}}std::thread::sleep(Duration::from_secs(5));}});}
  fn rows(&self,key:&str)->Vec<Value>{let q=self.search.trim().to_lowercase();self.state[key].as_array().into_iter().flatten().filter(|r|q.is_empty()||r.to_string().to_lowercase().contains(&q)).cloned().collect()}
  fn button(ui:&mut egui::Ui,caption:&str)->bool{ui.add_sized([ui.available_width().min(430.0),44.0],egui::Button::new(RichText::new(caption).color(Color32::WHITE).strong()).fill(TEAL).corner_radius(9)).clicked()}
- fn field(ui:&mut egui::Ui,label:&str,value:&mut String){ui.label(RichText::new(label).strong().color(if ui.visuals().dark_mode{Color32::WHITE}else{NAVY}));ui.add_sized([ui.available_width(),45.0],egui::TextEdit::singleline(value));ui.add_space(9.0);}
+ fn field(ui:&mut egui::Ui,label:&str,value:&mut String){
+  if let Some(lock)=TEXT_RESULT.get(){let mut result=lock.lock().unwrap();if result.as_ref().is_some_and(|(key,_)|key==label){*value=result.take().unwrap().1;}}
+  ui.label(RichText::new(label).strong().color(if ui.visuals().dark_mode{Color32::WHITE}else{NAVY}));
+  let caption=if label.to_lowercase().contains("password"){"••••••••".to_owned()}else if value.is_empty(){"Tap to enter text".into()}else{value.clone()};
+  if ui.add_sized([ui.available_width(),45.0],egui::Button::new(caption)).clicked(){Self::open_editor(label,value,label.to_lowercase().contains("password"));}
+  ui.add_space(9.0);
+ }
+ fn open_editor(label:&str,value:&str,secret:bool){
+  let Some(app)=ANDROID_APP.get() else{return};
+  let Ok(vm)=(unsafe{JavaVM::from_raw(app.vm_as_ptr() as _)}) else{return};
+  let Ok(mut env)=vm.attach_current_thread() else{return};
+  let activity=unsafe{JObject::from_raw(app.activity_as_ptr() as _)};
+  let result=(|| -> jni::errors::Result<()> {
+   let key=env.new_string(label)?;let title=env.new_string(label)?;let current=env.new_string(value)?;
+   env.call_method(&activity,"editText","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",&[
+    JValue::Object(&JObject::from(key)),JValue::Object(&JObject::from(title)),JValue::Object(&JObject::from(current)),JValue::Bool(secret as u8)])?;
+   Ok(())
+  })();
+  std::mem::forget(activity);
+  if let Err(e)=result{eprintln!("Android text editor: {e}");}
+ }
+
  fn panel(ui:&mut egui::Ui,body:impl FnOnce(&mut egui::Ui)){let fill=if ui.visuals().dark_mode{Color32::from_rgb(29,39,47)}else{CARD};egui::Frame::new().fill(fill).stroke(egui::Stroke::new(1.0,LINE)).corner_radius(14).inner_margin(16).show(ui,body);ui.add_space(12.0);}
  fn select(ui:&mut egui::Ui,id:&str,selected:&mut String,rows:&[Value],label:impl Fn(&Value)->String){let caption=rows.iter().find(|r|r["id"]==*selected).map(&label).unwrap_or_else(||"Select…".into());egui::ComboBox::from_id_salt(id).selected_text(caption).width(ui.available_width()).show_ui(ui,|ui|{for row in rows{let id=row["id"].as_str().unwrap_or("");ui.selectable_value(selected,id.to_owned(),label(row));}});ui.add_space(9.0);}
  fn clipboard_text(&self)->Result<String,String>{
@@ -82,8 +120,7 @@ impl Clinic {
      ui.label(RichText::new("Example: http://192.168.18.39:8085").small().color(MUTED));
      ui.add_space(13.0);
      Self::field(ui,"Administrator username",&mut self.admin);
-     ui.label(RichText::new("Administrator password").color(NAVY));
-     ui.add_sized([ui.available_width(),48.0],egui::TextEdit::singleline(&mut self.pair_password).password(true));
+     Self::field(ui,"Administrator password",&mut self.pair_password);
      if ui.button("Paste administrator password").clicked(){
       match self.clipboard_text(){
        Ok(text) if !text.is_empty()=>{self.pair_password=text;self.message="Administrator password pasted.".into();},
@@ -99,8 +136,7 @@ impl Clinic {
      ui.label(RichText::new("An administrator connects this device once. Migrate existing records before pairing.").color(MUTED));
     }else{
      Self::field(ui,"Username",&mut self.username);
-     ui.label(RichText::new("Password").color(NAVY));
-     ui.add_sized([ui.available_width(),48.0],egui::TextEdit::singleline(&mut self.password).password(true));
+     Self::field(ui,"Password",&mut self.password);
      if ui.button("Paste password").clicked(){
       match self.clipboard_text(){
        Ok(text) if !text.is_empty()=>{self.password=text;self.message="Password pasted.".into();},
