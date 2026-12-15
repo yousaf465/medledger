@@ -16,7 +16,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p /tmp/medledger-ime
-          gh release download android-rust-preview-20 --pattern MedLedger-Rust-Android-Preview.apk --dir /tmp/medledger-ime
+          gh release download android-rust-preview-21 --pattern MedLedger-Rust-Android-Preview.apk --dir /tmp/medledger-ime
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -40,6 +40,18 @@ jobs:
             sleep 3
             adb shell dumpsys input_method | grep -E 'mInputShown|mShowRequested' | head
             adb shell input text TEST123
+            adb shell input keyevent 4
+            sleep 2
+            adb shell uiautomator dump /sdcard/window.xml
+            adb pull /sdcard/window.xml window.xml
+            python3 - <<'PYCLICK'
+            import re, subprocess
+            xml=open('window.xml').read()
+            match=re.search(r'text="Save"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',xml)
+            assert match, xml
+            x1,y1,x2,y2=map(int,match.groups())
+            subprocess.check_call(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)])
+            PYCLICK
             sleep 3
             adb shell screencap -p /sdcard/after.png
             adb pull /sdcard/after.png after.png
