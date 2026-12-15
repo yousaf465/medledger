@@ -5,10 +5,15 @@ use serde_json::{json,Value};
 use rusqlite::{params,OptionalExtension};
 use std::{collections::HashSet,time::Duration};
 fn hostname()->String{hostname::get().unwrap_or_default().to_string_lossy().chars().take(160).collect()}
+fn decode_response(status:reqwest::StatusCode,raw:&str)->Result<Value,String>{
+ let value:Value=serde_json::from_str(raw).map_err(|_|format!("This address did not return MedLedger sync data (HTTP {}). Check the Docker server URL and published port.",status.as_u16()))?;
+ if !status.is_success(){return Err(value["error"].as_str().unwrap_or("MedLedger server request failed.").into());}
+ Ok(value)
+}
 fn request(url:&str,route:&str,data:&Value,token:Option<&str>)->Result<Value,String>{
  let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(30)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
  let mut call=client.post(format!("{url}{route}")).header("X-MedLedger-Native","1").json(data);if let Some(token)=token{call=call.bearer_auth(token);}
- let response=call.send().map_err(|e|e.to_string())?;let status=response.status();let raw=response.text().map_err(|e|e.to_string())?;if raw.len()>100*1024*1024{return Err("Server response too large.".into());}let value:Value=serde_json::from_str(&raw).map_err(|e|e.to_string())?;if !status.is_success(){return Err(value["error"].as_str().unwrap_or("Server connection failed.").into());}Ok(value)
+ let response=call.send().map_err(|e|e.to_string())?;let status=response.status();let raw=response.text().map_err(|e|e.to_string())?;if raw.len()>100*1024*1024{return Err("Server response too large.".into());}decode_response(status,&raw)
 }
 fn safe_url(input:&str)->Result<String,String>{let parsed=url::Url::parse(input).map_err(|_|"Enter a server URL.")?;if !["http","https"].contains(&parsed.scheme())||!parsed.username().is_empty()||parsed.password().is_some()||parsed.query().is_some()||parsed.fragment().is_some()||parsed.path()!="/"{return Err("Enter only the server origin.".into());}let host=parsed.host_str().ok_or("Enter a server address.")?;if parsed.scheme()=="http"{
  let local=host=="localhost"||host=="127.0.0.1"||host.ends_with(".local")||host.ends_with(".lan")||host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip|ip.is_private());if !local{return Err("Use HTTPS outside a private LAN.".into());}}
@@ -20,6 +25,7 @@ fn normalized(v:&Value)->Value{let mut v=v.clone();for k in ["syncEnabled","sync
 pub fn pair(ledger:&mut Ledger,url:&str,username:&str,password:&str)->Result<Value,String>{
  let url=safe_url(url)?;let old=ledger.config()?;if let Some(c)=&old{if c["mode"]=="central"&&c["url"]!=url{return Err("Keep the same server URL for an existing clinic.".into());}}
  let data=json!({"username":username,"password":password,"device":old.as_ref().and_then(|c|c["device"].as_str()),"name":hostname(),"kind":if cfg!(target_os="android"){"Android"}else{"Windows"}});let remote=request(&url,"/sync/pair",&data,None)?;
+ if remote["protocol"].is_null(){return Err("This address is not a MedLedger sync server. Check the Docker server URL and published port.".into());}
  if remote["protocol"]!=1{return Err("Unsupported server sync protocol.".into());}let group=remote["group"].as_str().ok_or("Missing clinic identity")?;
  let base=&remote["base"];let events=remote["events"].as_array().ok_or("Incomplete server history")?;
  let (state,pending)=replication::replay(base,events,group)?;if !pending.is_empty(){return Err("Incomplete server snapshot.".into());}
@@ -56,3 +62,19 @@ pub fn exchange(ledger:&mut Ledger)->Result<Value,String>{
 pub fn sample_draw(ledger:&mut Ledger,token:&str,kind:&str,month:&str)->Result<Value,String>{let c=config(ledger)?;let url=c["url"].as_str().ok_or("Missing server URL")?;let device_token=c["token"].as_str().ok_or("Missing device token")?;let request_id=uuid::Uuid::new_v4().to_string();let response=request(url,"/sync/sample-draw",&json!({"requestId":request_id,"data":{"type":kind,"month":month},"userToken":token}),Some(device_token))?;exchange(ledger)?;Ok(response)}
 #[allow(dead_code)]
 pub fn users(ledger:&Ledger,user_token:&str,input:Option<&Value>)->Result<Value,String>{let c=config(ledger)?;let url=c["url"].as_str().ok_or("Missing server URL")?;let token=c["token"].as_str().ok_or("Missing device token")?;let mut payload=input.cloned().unwrap_or(json!({}));payload["userToken"]=json!(user_token);let route=if input.is_some(){"/sync/users-edit"}else{"/sync/users-list"};request(url,route,&payload,Some(token))}
+
+#[cfg(test)]
+mod response_tests{
+ use super::*;
+ #[test]
+ fn wrong_port_html_gives_actionable_error_without_echoing_response(){
+  let message=decode_response(reqwest::StatusCode::OK,"<html>another service</html>").unwrap_err();
+  assert!(message.contains("Docker server URL and published port"));
+  assert!(!message.contains("another service"));
+ }
+ #[test]
+ fn medledger_json_error_is_preserved(){
+  let message=decode_response(reqwest::StatusCode::UNAUTHORIZED,r#"{"error":"Wrong administrator password."}"#).unwrap_err();
+  assert_eq!(message,"Wrong administrator password.");
+ }
+}
