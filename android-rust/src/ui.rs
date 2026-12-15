@@ -39,7 +39,7 @@ impl Page { fn title(self)->&'static str {match self {Self::Overview=>"Overview"
 #[derive(Default)]struct Item { query:String,id:String,quantity:u32,instructions:String }
 pub struct Clinic {
     android_app:winit::platform::android::activity::AndroidApp,
-    ledger:Option<Ledger>, account:Account, state:Value, page:Page, message:String,
+    ledger:Option<Ledger>, account:Account, state:Value, page:Page, last_page:Page, scroll_epoch:u64, message:String,
     url:String, admin:String, pair_password:String, username:String, password:String,
     search:String, employee_query:String, employee_id:String, condition:String, items:Vec<Item>, receipt:Option<Value>,
     name:String,clock:String,department:String,medicine:String,strength:String,batch:String,expiry:String,unit:String,stock:String,minimum:String,
@@ -54,7 +54,7 @@ impl Clinic {
   let (ledger,message)=match Ledger::open(folder){Ok(db)=>(Some(db),String::new()),Err(e)=>(None,e)};
   let native_scale=android_app.config().density().map(|dpi|dpi as f32/160.0).unwrap_or(1.0).clamp(1.0,4.0);
   let state=ledger.as_ref().and_then(|l|l.read().ok()).unwrap_or(Value::Null);let appearance=ledger.as_ref().and_then(|l|l.appearance().ok()).unwrap_or(Value::Null);let (sync_sender,sync_receiver)=mpsc::channel();
-  Self {android_app,ledger,account:Account::new(),state,page:Page::Overview,message,url:String::new(),admin:"admin".into(),pair_password:String::new(),username:String::new(),password:String::new(),search:String::new(),employee_query:String::new(),employee_id:String::new(),condition:String::new(),items:vec![Item{quantity:1,..Default::default()}],receipt:None,name:String::new(),clock:String::new(),department:String::new(),medicine:String::new(),strength:String::new(),batch:String::new(),expiry:String::new(),unit:"tablets".into(),stock:String::new(),minimum:"10".into(),selected:String::new(),amount:String::new(),report_period:"daily".into(),medical_employee:String::new(),medical_status:"active".into(),medical_mode:"profile".into(),medical_date:(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m-%d").to_string(),medical_summary:String::new(),medical_label:String::new(),medical_purpose:"other".into(),medical_test:String::new(),medical_draw:String::new(),medical_decision:"Fit".into(),medical_designation:String::new(),medical_registration:String::new(),medical_restrictions:String::new(),medical_expires:String::new(),medical_reviewed:false,sample_type:"blood".into(),sample_month:(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m").to_string(),dark:appearance["dark"].as_bool().unwrap_or(false),font_size:appearance["scale"].as_f64().unwrap_or(1.0).clamp(0.85,1.5) as f32,native_scale,font_choice:appearance["font"].as_str().unwrap_or("Roboto").into(),applied_font:String::new(),last_refresh:Instant::now(),sync_sender,sync_receiver,sync_running:false,live_started:false}
+  Self {android_app,ledger,account:Account::new(),state,page:Page::Overview,last_page:Page::Overview,scroll_epoch:0,message,url:String::new(),admin:"admin".into(),pair_password:String::new(),username:String::new(),password:String::new(),search:String::new(),employee_query:String::new(),employee_id:String::new(),condition:String::new(),items:vec![Item{quantity:1,..Default::default()}],receipt:None,name:String::new(),clock:String::new(),department:String::new(),medicine:String::new(),strength:String::new(),batch:String::new(),expiry:String::new(),unit:"tablets".into(),stock:String::new(),minimum:"10".into(),selected:String::new(),amount:String::new(),report_period:"daily".into(),medical_employee:String::new(),medical_status:"active".into(),medical_mode:"profile".into(),medical_date:(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m-%d").to_string(),medical_summary:String::new(),medical_label:String::new(),medical_purpose:"other".into(),medical_test:String::new(),medical_draw:String::new(),medical_decision:"Fit".into(),medical_designation:String::new(),medical_registration:String::new(),medical_restrictions:String::new(),medical_expires:String::new(),medical_reviewed:false,sample_type:"blood".into(),sample_month:(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m").to_string(),dark:appearance["dark"].as_bool().unwrap_or(false),font_size:appearance["scale"].as_f64().unwrap_or(1.0).clamp(0.85,1.5) as f32,native_scale,font_choice:appearance["font"].as_str().unwrap_or("Roboto").into(),applied_font:String::new(),last_refresh:Instant::now(),sync_sender,sync_receiver,sync_running:false,live_started:false}
  }
  fn ledger(&self)->Option<&Ledger>{self.ledger.as_ref()}
  fn refresh(&mut self){if let Some(l)=self.ledger(){match l.read(){Ok(s)=>self.state=s,Err(e)=>self.message=e}}}
@@ -311,19 +311,25 @@ impl eframe::App for Clinic {
      ui.label(RichText::new("MedLedger.").size(22.0).strong().color(foreground(dark)));
     });
    });
-   egui::TopBottomPanel::top("navigation").frame(egui::Frame::new().fill(surface(dark)).stroke(egui::Stroke::new(1.0,outline(dark))).inner_margin(egui::Margin::symmetric(12,6))).show(ctx,|ui|{
-    egui::ScrollArea::horizontal().id_salt("clinic-navigation").show(ui,|ui|{
-     ui.horizontal(|ui|{
-      for page in [Page::Overview,Page::Register,Page::Inventory,Page::Employees,Page::Medical,Page::Sampling,Page::Reports,Page::Activity,Page::Movements,Page::Settings]{
-       if ui.selectable_label(self.page==page,page.title()).clicked(){self.page=page;self.search.clear();}
+   egui::TopBottomPanel::top("navigation").frame(egui::Frame::new().fill(surface(dark)).stroke(egui::Stroke::new(1.0,outline(dark))).inner_margin(egui::Margin::symmetric(16,7))).show(ctx,|ui|{
+    ui.horizontal(|ui|{
+     ui.menu_button("☰ Menu",|ui|{
+      ui.set_min_width(190.0);
+      for page in [Page::Overview,Page::Issue,Page::Register,Page::Inventory,Page::Employees,Page::Medical,Page::Sampling,Page::Reports,Page::Activity,Page::Movements,Page::Settings]{
+       if ui.button(page.title()).clicked(){self.page=page;self.search.clear();ui.close();}
       }
      });
+     ui.separator();
+     ui.label(RichText::new(self.page.title()).strong().color(accent(dark)));
     });
    });
   }
+  // GameActivity may draw under the phone's gesture or three-button navigation bar.
+  egui::TopBottomPanel::bottom("android-navigation-inset").frame(egui::Frame::new().fill(if dark{Color32::from_rgb(17,25,30)}else{PAPER})).show(ctx,|ui|{ui.add_space(40.0);});
+  if self.page!=self.last_page{self.last_page=self.page;self.scroll_epoch=self.scroll_epoch.wrapping_add(1);}
   egui::CentralPanel::default().frame(egui::Frame::new().fill(if dark{Color32::from_rgb(17,25,30)}else{PAPER}).inner_margin(egui::Margin::symmetric(16,20))).show(ctx,|ui|{
    let content_width=(ctx.content_rect().width()-32.0).clamp(1.0,760.0);
-   egui::ScrollArea::vertical().id_salt("clinic-content").show(ui,|ui|{
+   egui::ScrollArea::vertical().id_salt(("clinic-content",self.scroll_epoch)).show(ui,|ui|{
     ui.set_width(content_width);
     if !self.message.is_empty(){
      egui::Frame::new().fill(raised(dark)).stroke(egui::Stroke::new(1.0,outline(dark))).corner_radius(6).inner_margin(egui::Margin::symmetric(12,8)).show(ui,|ui|{
