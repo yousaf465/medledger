@@ -23,11 +23,11 @@ def snap(name):
     return list(groups.values())
 
 
-def tap_label(phrase, *, below=False, name='screen'):
+def tap_label(phrase, *, below=False, exact=False, name='screen'):
     groups = snap(name)
     for group in groups:
         line = ' '.join(r['text'] for r in group)
-        if phrase.casefold() in line.casefold():
+        if (line.strip().casefold() == phrase.casefold() if exact else phrase.casefold() in line.casefold()):
             x1 = min(int(r['left']) for r in group)
             x2 = max(int(r['left']) + int(r['width']) for r in group)
             y1 = min(int(r['top']) for r in group)
@@ -61,8 +61,10 @@ if __name__ == '__main__':
     edit('Administrator password', 'PreviewTestPasswordOnly2026', 'pair-password')
     tap_label('Connect device', name='connect')
     time.sleep(5)
+    edit('Username', 'admin', 'sign-in-username')
     edit('Password', 'PreviewTestPasswordOnly2026', 'sign-in')
-    tap_label('Sign in', name='login')
+    snap('login')
+    run('adb', 'shell', 'input', 'tap', '540', '1275')
     time.sleep(5)
     tap_label('Issue medicine', name='overview')
     groups = snap('issue-screen')
