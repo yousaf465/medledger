@@ -190,7 +190,41 @@ impl Clinic {
    });
   });
  }
- fn overview(&mut self,ui:&mut egui::Ui){let count=|key:&str|self.state[key].as_array().map_or(0,Vec::len);Self::panel(ui,|ui|{ui.heading("Hotel Staff Clinic");ui.label("Employee health & medicine");ui.add_space(12.0);ui.label(format!("{} employees   ·   {} medicine batches   ·   {} dispensing slips",count("employees"),count("medicines"),count("issues")));});Self::panel(ui,|ui|{ui.heading("Recent dispensing");for r in self.state["issues"].as_array().into_iter().flatten().take(5){ui.label(format!("{} · {} · {}",r["number"].as_str().unwrap_or(""),r["employee"]["name"].as_str().unwrap_or(""),r["staff"].as_str().unwrap_or("")));ui.separator();}});if Self::button(ui,"+ Issue medicine"){self.page=Page::Issue;}}
+ fn overview(&mut self,ui:&mut egui::Ui){
+  let medicines=self.state["medicines"].as_array().cloned().unwrap_or_default();
+  let issues=self.state["issues"].as_array().cloned().unwrap_or_default();
+  let today=(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m-%d").to_string();
+  let low=medicines.iter().filter(|m|m["stock"].as_i64().unwrap_or(0)<=m["minimum"].as_i64().unwrap_or(0)).count();
+  let expired=medicines.iter().filter(|m|m["expiry"].as_str().unwrap_or("")<today.as_str()).count();
+  let stats=[
+   (medicines.len(),"Medicine batches","In your inventory"),
+   (issues.iter().filter(|r|r["at"].as_str().unwrap_or("").starts_with(&today)).count(),"Issues today","Recorded in Pakistan time"),
+   (self.state["employees"].as_array().map_or(0,Vec::len),"Registered employees","Identified by clock ID"),
+   (low,"Low-stock batches",if low>0{"Ready for review"}else{"All stocked up"}),
+  ];
+  for pair in stats.chunks(2){ui.columns(2,|columns|{
+   for (index,(value,label,note)) in pair.iter().enumerate(){Self::panel(&mut columns[index],|ui|{
+    ui.label(RichText::new(*label).small().color(subdued(ui.visuals().dark_mode)));
+    ui.label(RichText::new(value.to_string()).size(27.0).strong().color(foreground(ui.visuals().dark_mode)));
+    ui.label(RichText::new(*note).small().color(subdued(ui.visuals().dark_mode)));
+   });}
+  });}
+  Self::panel(ui,|ui|{
+   ui.heading("Recent dispensing");ui.label(RichText::new("A record of care, one issue at a time.").small().color(subdued(ui.visuals().dark_mode)));
+   ui.add_space(8.0);
+   if issues.is_empty(){ui.label("No medicines issued yet");ui.label("Your dispensing records will appear here after the first issue.");}
+   for r in issues.iter().take(5){ui.separator();ui.label(RichText::new(r["number"].as_str().unwrap_or("")).strong().color(accent(ui.visuals().dark_mode)));ui.label(format!("{} · {}",r["employee"]["name"].as_str().unwrap_or(""),r["staff"].as_str().unwrap_or("")));}
+   if ui.button("View all dispensing records").clicked(){self.page=Page::Register;}
+  });
+  Self::panel(ui,|ui|{
+   ui.heading("Stock watch");
+   if low+expired==0{ui.label(if medicines.is_empty(){"Start with your stock"}else{"Stock looks good"});ui.label(if medicines.is_empty(){"Add medicines and opening quantities to start dispensing."}else{"No low-stock or expired batches."});}
+   else{for m in medicines.iter().filter(|m|m["stock"].as_i64().unwrap_or(0)<=m["minimum"].as_i64().unwrap_or(0)||m["expiry"].as_str().unwrap_or("")<today.as_str()).take(6){ui.separator();ui.label(format!("{} · Batch {}",m["name"].as_str().unwrap_or(""),m["batch"].as_str().unwrap_or("")));ui.label(format!("{} {} remaining · Expiry {}",m["stock"],m["unit"].as_str().unwrap_or(""),m["expiry"].as_str().unwrap_or("")));}}
+   if ui.button("View inventory").clicked(){self.page=Page::Inventory;}
+  });
+  Self::panel(ui,|ui|{ui.heading("A signed slip for every issue.");ui.label("Each issue records the dispenser’s name and a signature space on the slip.");});
+  if Self::button(ui,"+ Issue medicine"){self.page=Page::Issue;}
+ }
  fn issue(&mut self,ui:&mut egui::Ui){let employees=self.state["employees"].as_array().cloned().unwrap_or_default();let medicines=self.state["medicines"].as_array().cloned().unwrap_or_default();Self::panel(ui,|ui|{Self::field_hint(ui,"issue-employee-search","Search employees",&mut self.employee_query,"Type Clock ID or part of a name");let q=self.employee_query.trim().to_lowercase();if let Some(exact)=employees.iter().find(|r|r["clock"].as_str().is_some_and(|s|s.eq_ignore_ascii_case(&q))){self.employee_id=exact["id"].as_str().unwrap_or("").to_owned();}let options:Vec<_>=employees.iter().filter(|r|q.is_empty()||r["clock"].as_str().unwrap_or("").to_lowercase().contains(&q)||r["name"].as_str().unwrap_or("").to_lowercase().contains(&q)).cloned().collect();if !q.is_empty()&&options.len()==1{self.employee_id=options[0]["id"].as_str().unwrap_or("").to_owned();}ui.label("Employee · clock ID");Self::select(ui,"issue-employee",&mut self.employee_id,&options,|r|format!("{} · {}",r["name"].as_str().unwrap_or(""),r["clock"].as_str().unwrap_or("")));Self::field_hint(ui,"issue-condition","Disease / symptom (optional)",&mut self.condition,"Search or enter a symptom or condition");let q=self.condition.trim().to_lowercase();let mut suggestions=CONDITIONS.iter().map(|s|s.to_string()).collect::<Vec<_>>();for r in self.state["issues"].as_array().into_iter().flatten(){if let Some(name)=r["condition"].as_str(){if !name.is_empty()&&!suggestions.iter().any(|s|s.eq_ignore_ascii_case(name)){suggestions.push(name.into());}}}if !q.is_empty(){for name in suggestions.iter().filter(|s|s.to_lowercase().contains(&q)).take(6){if ui.button(name).clicked(){self.condition=name.clone();}}}ui.label(RichText::new("Choose a suggestion or enter your own.").small().color(MUTED));});
   let today=(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m-%d").to_string();let available:Vec<_>=medicines.into_iter().filter(|r|r["stock"].as_i64().unwrap_or(0)>0&&r["expiry"].as_str().unwrap_or("")>=today.as_str()).collect();
   for (index,item) in self.items.iter_mut().enumerate(){Self::panel(ui,|ui|{ui.label(RichText::new(format!("Medicine {}",index+1)).strong().color(accent(ui.visuals().dark_mode)));Self::field_hint(ui,&format!("medicine-search-{index}"),"Search medicine",&mut item.query,"Type all or part of a medicine name");let q=item.query.trim().to_lowercase();let options:Vec<_>=available.iter().filter(|r|q.is_empty()||r["name"].as_str().unwrap_or("").to_lowercase().contains(&q)).cloned().collect();if options.len()==1{item.id=options[0]["id"].as_str().unwrap_or("").to_owned();}ui.label("Medicine batch");Self::select(ui,&format!("issue-medicine-{index}"),&mut item.id,&options,|r|format!("{} {} · {} · {} in stock",r["name"].as_str().unwrap_or(""),r["strength"].as_str().unwrap_or(""),r["batch"].as_str().unwrap_or(""),r["stock"]));let mut quantity=item.quantity.to_string();Self::field_key(ui,&format!("medicine-quantity-{index}"),"Quantity",&mut quantity);if let Ok(value)=quantity.parse::<u32>(){item.quantity=value.clamp(1,1_000_000);}Self::field_hint(ui,&format!("medicine-directions-{index}"),"Directions (optional)",&mut item.instructions,"As instructed by clinician");});}
@@ -298,9 +332,21 @@ impl eframe::App for Clinic {
      });ui.add_space(16.0);
     }
     if self.account.user().is_none(){self.authenticate(ui);return;}
-    ui.label(RichText::new("CLINIC WORKSPACE").size(10.0).strong().color(accent(dark)));
+    ui.label(RichText::new(if self.page==Page::Issue{"CLINIC WORKSPACE"}else{"HOTEL CLINIC · MEDICINE MANAGEMENT"}).size(10.0).strong().color(accent(dark)));
     ui.add_space(4.0);
-    ui.label(RichText::new(self.page.title()).size(25.0*self.font_size).strong().color(foreground(dark)));
+    ui.label(RichText::new(if self.page==Page::Overview{"A healthier team, well recorded."}else{self.page.title()}).size(25.0*self.font_size).strong().color(foreground(dark)));
+    if self.page!=Page::Issue{
+     let description=match self.page{
+      Page::Overview=>"Your medicine stock and employee care, in one place.",
+      Page::Inventory=>"Track every medicine, batch, and expiry date.",
+      Page::Employees=>"A single employee record for every clock ID.",
+      Page::Medical=>"Hiring tests, medical reports and fitness certificates.",
+      Page::Sampling=>"Random monthly lists with a separate rotation for each sampling type.",
+      Page::Settings=>"Make the clinic and printed slips your own.",
+      _=>"A clear record of every medicine issued and received.",
+     };
+     ui.label(RichText::new(description).color(subdued(dark)));
+    }
     ui.add_space(20.0);
     if !matches!(self.page,Page::Overview|Page::Issue){
      if Self::button(ui,"+ Issue medicine"){self.page=Page::Issue;}
