@@ -84,6 +84,13 @@ impl Clinic {
      Self::field(ui,"Administrator username",&mut self.admin);
      ui.label(RichText::new("Administrator password").color(NAVY));
      ui.add_sized([ui.available_width(),48.0],egui::TextEdit::singleline(&mut self.pair_password).password(true));
+     if ui.button("Paste administrator password").clicked(){
+      match self.clipboard_text(){
+       Ok(text) if !text.is_empty()=>{self.pair_password=text;self.message="Administrator password pasted.".into();},
+       Ok(_)=>self.message="Clipboard is empty. Copy the password first.".into(),
+       Err(_)=>self.message="Unable to read the Android clipboard.".into(),
+      }
+     }
      ui.add_space(20.0);
      if Self::button(ui,"Connect device"){
       if let Some(l)=self.ledger.as_mut(){self.message=match central::pair(l,&self.url,&self.admin,&self.pair_password){Ok(_)=>{self.pair_password.clear();"Device connected. Sign in below.".into()},Err(e)=>e};self.refresh();}
@@ -94,6 +101,13 @@ impl Clinic {
      Self::field(ui,"Username",&mut self.username);
      ui.label(RichText::new("Password").color(NAVY));
      ui.add_sized([ui.available_width(),48.0],egui::TextEdit::singleline(&mut self.password).password(true));
+     if ui.button("Paste password").clicked(){
+      match self.clipboard_text(){
+       Ok(text) if !text.is_empty()=>{self.password=text;self.message="Password pasted.".into();},
+       Ok(_)=>self.message="Clipboard is empty. Copy the password first.".into(),
+       Err(_)=>self.message="Unable to read the Android clipboard.".into(),
+      }
+     }
      ui.add_space(20.0);
      if Self::button(ui,"Sign in"){
       if let Some(l)=self.ledger.as_ref(){self.message=match self.account.login(l,&self.username,&self.password,false){Ok(())=>{self.password.clear();self.refresh();String::new()},Err(e)=>e};}
