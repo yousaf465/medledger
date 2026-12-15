@@ -223,7 +223,6 @@ impl Clinic {
    if ui.button("View inventory").clicked(){self.page=Page::Inventory;}
   });
   Self::panel(ui,|ui|{ui.heading("A signed slip for every issue.");ui.label("Each issue records the dispenser’s name and a signature space on the slip.");});
-  if Self::button(ui,"+ Issue medicine"){self.page=Page::Issue;}
  }
  fn issue(&mut self,ui:&mut egui::Ui){let employees=self.state["employees"].as_array().cloned().unwrap_or_default();let medicines=self.state["medicines"].as_array().cloned().unwrap_or_default();Self::panel(ui,|ui|{Self::field_hint(ui,"issue-employee-search","Search employees",&mut self.employee_query,"Type Clock ID or part of a name");let q=self.employee_query.trim().to_lowercase();if let Some(exact)=employees.iter().find(|r|r["clock"].as_str().is_some_and(|s|s.eq_ignore_ascii_case(&q))){self.employee_id=exact["id"].as_str().unwrap_or("").to_owned();}let options:Vec<_>=employees.iter().filter(|r|q.is_empty()||r["clock"].as_str().unwrap_or("").to_lowercase().contains(&q)||r["name"].as_str().unwrap_or("").to_lowercase().contains(&q)).cloned().collect();if !q.is_empty()&&options.len()==1{self.employee_id=options[0]["id"].as_str().unwrap_or("").to_owned();}ui.label("Employee · clock ID");Self::select(ui,"issue-employee",&mut self.employee_id,&options,|r|format!("{} · {}",r["name"].as_str().unwrap_or(""),r["clock"].as_str().unwrap_or("")));Self::field_hint(ui,"issue-condition","Disease / symptom (optional)",&mut self.condition,"Search or enter a symptom or condition");let q=self.condition.trim().to_lowercase();let mut suggestions=CONDITIONS.iter().map(|s|s.to_string()).collect::<Vec<_>>();for r in self.state["issues"].as_array().into_iter().flatten(){if let Some(name)=r["condition"].as_str(){if !name.is_empty()&&!suggestions.iter().any(|s|s.eq_ignore_ascii_case(name)){suggestions.push(name.into());}}}if !q.is_empty(){for name in suggestions.iter().filter(|s|s.to_lowercase().contains(&q)).take(6){if ui.button(name).clicked(){self.condition=name.clone();}}}ui.label(RichText::new("Choose a suggestion or enter your own.").small().color(MUTED));});
   let today=(chrono::Utc::now()+chrono::Duration::hours(5)).format("%Y-%m-%d").to_string();let available:Vec<_>=medicines.into_iter().filter(|r|r["stock"].as_i64().unwrap_or(0)>0&&r["expiry"].as_str().unwrap_or("")>=today.as_str()).collect();
@@ -348,7 +347,10 @@ impl eframe::App for Clinic {
      ui.label(RichText::new(description).color(subdued(dark)));
     }
     ui.add_space(20.0);
-    if !matches!(self.page,Page::Overview|Page::Issue){
+    if self.page==Page::Overview{
+     if Self::button(ui,"+ Issue medicine"){self.page=Page::Issue;}
+     ui.add_space(18.0);
+    }else if self.page!=Page::Issue{
      if Self::button(ui,"+ Issue medicine"){self.page=Page::Issue;}
      ui.add_space(18.0);
     }
