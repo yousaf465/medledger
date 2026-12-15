@@ -33,6 +33,11 @@ def tap_label(phrase, *, below=False, exact=False, name='screen'):
     for group in groups:
         line = ' '.join(r['text'] for r in group)
         if (line.strip().casefold() == phrase.casefold() if exact else phrase.casefold() in line.casefold()):
+            # OCR often groups the Menu button and adjacent page title on one line.
+            if len(phrase.split()) == 1:
+                exact_word = [r for r in group if r['text'].strip().casefold() == phrase.casefold()]
+                if exact_word:
+                    group = exact_word
             x1 = min(int(r['left']) for r in group)
             x2 = max(int(r['left']) + int(r['width']) for r in group)
             y1 = min(int(r['top']) for r in group)
