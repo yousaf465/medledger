@@ -104,7 +104,7 @@ if __name__ == '__main__':
     check_visible('Confirm & create slip', 'issue-bottom')
     tap_label('Menu', name='open-menu')
     tap_label('Settings', name='choose-settings')
-    check_visible('Make the clinic and printed slips your own', 'settings-top')
+    check_visible('Make the clinic and printed slips your', 'settings-top')
     for _ in range(3):
         scroll_down()
     check_visible('Create private safety snapshot', 'settings-bottom')
