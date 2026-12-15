@@ -36,7 +36,7 @@ jobs:
             adb shell pidof local.medledger.rustpreview
             adb shell screencap -p /sdcard/before.png
             adb pull /sdcard/before.png before.png
-            adb shell input tap 290 580
+            adb shell input tap 290 650
             sleep 3
             adb shell dumpsys input_method | grep -E 'mInputShown|mShowRequested' | head
             adb shell input text TEST123
