@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET"/>
-  <application android:label="MedLedger Rust Preview" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="true">
+  <application android:label="MedLedger Rust Preview" android:theme="@style/Theme.AppCompat.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="true">
     <activity android:name=".MainActivity" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout" android:exported="true">
       <meta-data android:name="android.app.lib_name" android:value="medledger_android"/>
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
