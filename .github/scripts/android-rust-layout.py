@@ -57,6 +57,12 @@ def check_visible(phrase, name):
     assert any(phrase.casefold() in line.casefold() for line in lines), (phrase, lines)
 
 
+def check_text(phrase, name):
+    groups = snap(name)
+    screen_text = ' '.join(' '.join(r['text'] for r in g) for g in groups)
+    assert phrase.casefold() in screen_text.casefold(), (phrase, screen_text)
+
+
 def scroll_down():
     width, height = screen_size()
     run('adb', 'shell', 'input', 'swipe', str(width // 2), str(int(height * .80)), str(width // 2), str(int(height * .28)), '350')
@@ -78,6 +84,13 @@ def edit(label, value, name):
 
 
 if __name__ == '__main__':
+    time.sleep(10)
+    edit('Docker server URL', 'http://10.0.2.2:3000', 'wrong-port-url')
+    edit('Administrator password', 'PreviewTestPasswordOnly2026', 'wrong-port-password')
+    tap_label('Connect device', name='wrong-port-connect')
+    check_text('MedLedger sync data', 'wrong-port-error')
+    run('adb', 'shell', 'pm', 'clear', 'local.medledger.rustpreview')
+    run('adb', 'shell', 'am', 'start', '-n', 'local.medledger.rustpreview/.MainActivity')
     time.sleep(10)
     edit('Docker server URL', 'http://10.0.2.2:8080', 'pair')
     edit('Administrator password', 'PreviewTestPasswordOnly2026', 'pair-password')
