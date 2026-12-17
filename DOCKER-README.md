@@ -153,3 +153,7 @@ Docker references:
 ### Correct or redraw a monthly sampling list
 
 Open **Monthly sampling** with an administrator account. Select the sampling type and month, then use **Remove selection**, **Delete this list**, or **Redraw this list**. Every change requires a reason and stays in the audit history. Redraw is available for the current month while connected to Docker. Collections or linked laboratory reports protect their selections from removal; complete lists with recorded results cannot be deleted or redrawn.
+
+### Excel medicine import
+
+Map the medicine name, batch number, expiry and unit columns. Opening stock and low-stock threshold may be blank (treated as zero). Expiry values such as `7-2028` are interpreted as the final day of July 2028. The preview lists row numbers for missing or invalid batch details; fill these in the source workbook before importing. No rows are saved until every row passes validation.
