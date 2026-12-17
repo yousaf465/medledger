@@ -10,6 +10,7 @@ test('Google Drive upload takes a consistent full SQLite snapshot, records succe
   calls.push(destination);if(fail)throw Error('Simulated connection failure');
  }});
  try{
+  const plain=new DriveBackup(store.db,dir,{schedule:false,config,remote:'plain:Clinic'});assert.equal(plain.status().configured,false);assert.throws(()=>plain.start(),/encrypted rclone/);await plain.close();
   store.db.exec('CREATE TABLE accounts (id TEXT)');store.db.exec('CREATE TABLE sync_devices (device TEXT)');store.db.prepare('INSERT INTO sync_devices VALUES (?)').run('android');store.save('employee',{name:'Alice',clock:'1',department:'Kitchen'});
   assert(drive.start());assert.equal(drive.start(),false);await drive.task;assert.equal(drive.status().running,false);assert.equal(drive.status().lastError,'');assert(drive.status().lastSuccess);assert.equal(calls.length,1);
   assert.equal(fs.readdirSync(dir).filter(n=>n.startsWith('drive-tmp-')).length,0);

@@ -11,7 +11,7 @@ test('Reject unsafe startup password',()=>{assert.throws(()=>createApp({password
 test('Drive status and manual backup require an administrator and preserve existing records when unconfigured',async()=>{const f=await fixture();try{
  const cookie=await f.login();assert.equal((await f.call('/api/drive-backup')).response.status,401);
  const status=await f.call('/api/drive-backup',undefined,cookie);assert.equal(status.response.status,200);assert.equal(status.value.configured,false);
- const start=await f.call('/api/drive-backup',{},cookie);assert.equal(start.response.status,400);assert.match(start.value.error,/not configured/);
+ const start=await f.call('/api/drive-backup',{},cookie);assert.equal(start.response.status,400);assert.match(start.value.error,/encrypted rclone/);
  assert.equal(f.app.store.read().employees.length,0);
 }finally{await f.close();}});
 test('Docker backup helper exports an authenticated complete snapshot without leaking credentials',async()=>{const f=await fixture();try{const cp=require('node:child_process');const r=await new Promise(resolve=>cp.execFile(process.execPath,[require('node:path').join(__dirname,'..','docker-backup.cjs')],{env:{...process.env,PORT:new URL(f.base).port,MEDLEDGER_PASSWORD:f.password,MEDLEDGER_USERNAME:'admin'},maxBuffer:20*1024*1024},(error,stdout,stderr)=>resolve({error,stdout,stderr})));assert.equal(r.error,null,r.stderr);const b=JSON.parse(r.stdout);assert.equal(b.format,'MedLedger Local');assert(Array.isArray(b.files));assert(!r.stdout.includes(f.password));}finally{await f.close();}});

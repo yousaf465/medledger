@@ -14,11 +14,15 @@ class DriveBackup {
   for(const name of fs.readdirSync(dir).filter(n=>/^drive-tmp-[a-f0-9-]{36}$/.test(n)))fs.rmSync(path.join(dir,name),{recursive:true,force:true});
   if(options.schedule!==false){this.timer=setInterval(()=>this.due(),60*60*1000);this.timer.unref();this.initial=setTimeout(()=>this.due(),60*1000);this.initial.unref();}
  }
- configured(){return /^[a-zA-Z0-9_-]+:[^\r\n]+$/.test(this.remote)&&fs.existsSync(this.config);}
+ configured(){
+  const match=/^([a-zA-Z0-9_-]+):[^\r\n]+$/.exec(this.remote);if(!match||!fs.existsSync(this.config))return false;
+  // Employee health information must never be uploaded to a plain Drive remote.
+  try{const section=match[1].replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(?:^|\\n)\\['+section+'\\]\\s*\\n(?:(?!\\[[^\\]]+\\]).*\\n)*?\\s*type\\s*=\\s*crypt\\s*(?:\\r?\\n|$)','im').test(fs.readFileSync(this.config,'utf8'));}catch{return false;}
+ }
  status(){return {configured:this.configured(),running:this.running,lastSuccess:this.previous.lastSuccess||'',lastFile:this.previous.lastFile||'',lastError:this.previous.lastError||''};}
  persist(){const temp=this.statusFile+'.tmp';fs.writeFileSync(temp,JSON.stringify(this.previous),{mode:0o600});fs.renameSync(temp,this.statusFile);}
  due(){if(this.configured()&&!this.running&&(!this.previous.lastSuccess||Date.now()-Date.parse(this.previous.lastSuccess)>24*60*60*1000))this.start();}
- start(){if(!this.configured())throw Error('Google Drive backup is not configured on this server.');if(this.running)return false;
+ start(){if(!this.configured())throw Error('Configure an encrypted rclone Google Drive remote and /data/rclone.conf on this server.');if(this.running)return false;
   this.running=true;this.task=this.upload().then(filename=>{this.previous={lastSuccess:new Date().toISOString(),lastFile:filename,lastError:''};this.persist();}).catch(e=>{this.previous={...this.previous,lastError:String(e.message||e).slice(0,300)};this.persist();}).finally(()=>{this.running=false;this.task=null;});return true;
  }
  async upload(){const folder=path.join(this.dir,'drive-tmp-'+crypto.randomUUID());fs.mkdirSync(folder,{mode:0o700});
