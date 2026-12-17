@@ -13,6 +13,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       MEDLEDGER_DRIVE_REMOTE: ${MEDLEDGER_DRIVE_REMOTE:-}
       RCLONE_CONFIG: /data/rclone.conf
+      RCLONE_CACHE_DIR: /data/rclone-cache
       TZ: Asia/Karachi
     volumes:
       - medledger-data:/data
