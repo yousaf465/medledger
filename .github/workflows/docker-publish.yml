@@ -1,4 +1,4 @@
-name: Publish Docker 2.5.3
+name: Publish Docker 2.5.4
 on:
   push:
     branches: [main]
@@ -21,9 +21,9 @@ jobs:
       - uses: actions/checkout@v6
       - name: Build and verify image
         run: |
-          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.version=2.5.3" \
-            -t ghcr.io/yousaf465/medledger:2.5.3 -t ghcr.io/yousaf465/medledger:latest .
-          docker run -d --name medledger-release-check -e MEDLEDGER_PASSWORD="$(openssl rand -hex 24)" ghcr.io/yousaf465/medledger:2.5.3
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.version=2.5.4" \
+            -t ghcr.io/yousaf465/medledger:2.5.4 -t ghcr.io/yousaf465/medledger:latest .
+          docker run -d --name medledger-release-check -e MEDLEDGER_PASSWORD="$(openssl rand -hex 24)" ghcr.io/yousaf465/medledger:2.5.4
           trap 'docker rm -f medledger-release-check >/dev/null 2>&1 || true' EXIT
           for attempt in $(seq 1 30); do
             if docker exec medledger-release-check node -e 'fetch("http://127.0.0.1:8080/healthz").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'; then break; fi
@@ -35,21 +35,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push ghcr.io/yousaf465/medledger:2.5.3
+          docker push ghcr.io/yousaf465/medledger:2.5.4
           docker push ghcr.io/yousaf465/medledger:latest
       - name: Create downloadable Docker archive
         run: |
-          docker save ghcr.io/yousaf465/medledger:2.5.3 | gzip -1 > MedLedger-Docker-amd64-2.5.3.tar.gz
-          sha256sum MedLedger-Docker-amd64-2.5.3.tar.gz > SHA256SUMS-Docker-2.5.3.txt
+          docker save ghcr.io/yousaf465/medledger:2.5.4 | gzip -1 > MedLedger-Docker-amd64-2.5.4.tar.gz
+          sha256sum MedLedger-Docker-amd64-2.5.4.tar.gz > SHA256SUMS-Docker-2.5.4.txt
       - name: Publish Docker release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat > /tmp/docker-release-notes.md <<'EOF'
-          Docker 2.5.3 reads Excel numeric stock cells correctly when they are displayed with thousands separators, supports day-month-year expiry, and preserves row-specific validation.
-          Image: ghcr.io/yousaf465/medledger:2.5.3
+          Docker 2.5.4 accepts Excel date cells during medicine import and flags placeholder batch numbers for correction.
+          Image: ghcr.io/yousaf465/medledger:2.5.4
           Dockge source installation and Google Drive setup: https://github.com/yousaf465/medledger/blob/main/DOCKER-README.md
           This release contains a Linux amd64 Docker image. It does not contain a new Windows installer or Android APK.
           EOF
-          gh release create docker-v2.5.3 MedLedger-Docker-amd64-2.5.3.tar.gz SHA256SUMS-Docker-2.5.3.txt \
-            --target "$GITHUB_SHA" --title "MedLedger Docker 2.5.3" --notes-file /tmp/docker-release-notes.md
+          gh release create docker-v2.5.4 MedLedger-Docker-amd64-2.5.4.tar.gz SHA256SUMS-Docker-2.5.4.txt \
+            --target "$GITHUB_SHA" --title "MedLedger Docker 2.5.4" --notes-file /tmp/docker-release-notes.md

@@ -1,5 +1,7 @@
 'use strict';
-function expiryDate(value){
+const XLSX=require('xlsx');
+function expiryDate(value,date1904=false){
+ if(typeof value==='number'){const d=XLSX.SSF.parse_date_code(value,{date1904});if(!d||d.y<1900||d.y>9999)return String(value);return `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`;}
  const v=String(value??'').trim();
  if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;
  let m=v.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
@@ -11,4 +13,5 @@ function expiryDate(value){
  return `${year}-${String(month).padStart(2,'0')}-${String(new Date(Date.UTC(year,month,0)).getUTCDate()).padStart(2,'0')}`;
 }
 function stockNumber(value){const v=String(value??'').trim();if(!v)return 0;if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(v))return NaN;return Number(v.replaceAll(',',''));}
-module.exports={expiryDate,stockNumber};
+function validBatch(value){const v=String(value??'').trim();return !!v&&!/^([x*?-])\1{2,}$/i.test(v)&&!(/^(unknown|none|n\/?a|placeholder|tbd)$/i.test(v));}
+module.exports={expiryDate,stockNumber,validBatch};
