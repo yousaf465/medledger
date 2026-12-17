@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'local.medledger.rustpreview'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'local.medledger.rustpreview'
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName '0.3.0'
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.debug }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.games:games-activity:4.4.0'
+}
+
+configurations.configureEach {
+    resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22',
+        'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22',
+        'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+}

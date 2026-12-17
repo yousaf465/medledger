@@ -1,0 +1,49 @@
+name: Test Rust Android mobile layout
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-rust-preview]
+    paths: ['.github/workflows/android-rust-layout-test.yml', '.github/scripts/android-rust-layout.py']
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Start disposable MedLedger clinic
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node web/build.cjs
+          DATA_DIR=/tmp/medledger-layout-test MEDLEDGER_PASSWORD=PreviewTestPasswordOnly2026 MEDLEDGER_USERNAME=admin PORT=8080 node web/server.cjs > /tmp/medledger-layout.log 2>&1 &
+          for n in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/login.html >/dev/null && break; sleep 1; done
+          python3 -m http.server 3000 --bind 0.0.0.0 > /tmp/not-medledger.log 2>&1 &
+      - name: Download preview APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download android-rust-preview-28 --pattern MedLedger-Rust-Android-Preview.apk --dir /tmp
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect
+          script: |
+            sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
+            adb install /tmp/MedLedger-Rust-Android-Preview.apk
+            adb shell am start -n local.medledger.rustpreview/.MainActivity
+            python3 .github/scripts/android-rust-layout.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-android-layout-screens
+          path: '*.png'

@@ -1,0 +1,66 @@
+name: Check native Rust Android preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-rust-preview]
+    paths:
+      - 'android-rust/**'
+      - 'native-rust/src/**'
+      - '.github/workflows/android-rust-check.yml'
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,i686-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.13
+      - name: Check Android Rust source
+        run: |
+          export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          export CXX_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++"
+          export AR_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          cargo check --manifest-path android-rust/Cargo.toml --target aarch64-linux-android
+      - name: Build arm64 library and package test APK
+        run: |
+          export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          export CXX_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++"
+          export AR_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          cargo build --release --manifest-path android-rust/Cargo.toml --target aarch64-linux-android
+          export CC_i686_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android26-clang"
+          export CXX_i686_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android26-clang++"
+          export AR_i686_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$CC_i686_linux_android"
+          cargo build --release --manifest-path android-rust/Cargo.toml --target i686-linux-android
+          mkdir -p android-rust/app/src/main/jniLibs/arm64-v8a android-rust/app/src/main/jniLibs/x86 android-rust/out
+          cp android-rust/target/aarch64-linux-android/release/libmedledger_android.so android-rust/app/src/main/jniLibs/arm64-v8a/
+          cp android-rust/target/i686-linux-android/release/libmedledger_android.so android-rust/app/src/main/jniLibs/x86/
+          for attempt in 1 2 3 4; do
+            if gradle -p android-rust :app:assembleRelease --no-daemon; then break; fi
+            if [ "$attempt" -eq 4 ]; then exit 1; fi
+            sleep $((attempt * 20))
+          done
+          cp android-rust/app/build/outputs/apk/release/app-release.apk android-rust/out/MedLedger-Rust-Android-Preview.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android-rust/out/MedLedger-Rust-Android-Preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medledger-rust-android-test-apk
+          path: android-rust/out/MedLedger-Rust-Android-Preview.apk
+          retention-days: 7
+      - name: Publish disposable test preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "android-rust-preview-${GITHUB_RUN_NUMBER}" android-rust/out/MedLedger-Rust-Android-Preview.apk \
+            --target "$GITHUB_SHA" --prerelease --title "MedLedger native Rust Android test preview" \
+            --notes "Separate test app with disposable signing. It cannot replace the current Android app or upgrade earlier test previews. Use a disposable Docker clinic. Scans, printing, Drive export, conflict resolution and migration are not complete."
