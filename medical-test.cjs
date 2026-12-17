@@ -7,6 +7,29 @@ function month(t,date){t.mock.timers.setTime(new Date(date).getTime());return M.
 const draw=(s,type='blood')=>s.save('sampleDraw',{type,month:M.currentMonth()},null,actor).medicalRecord;
 const collect=(s,d)=>d.employees.forEach(e=>s.save('sampleComplete',{employeeId:e.id,drawId:d.id,collectedOn:d.month+'-15'},null,actor));
 const pdf=()=>{const bytes=Buffer.from('%PDF-1.4\nTest laboratory report\n%%EOF');return {hash:crypto.createHash('sha256').update(bytes).digest('hex'),mime:'application/pdf',size:bytes.length,data:bytes.toString('base64')};};
+test('Admin changes to sampling lists retain reasons and correct the rotation without losing audit records',t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-01-15T12:00:00Z')});const s=clinic(t,7),original=draw(s),selected=original.employees[0];
+ assert.throws(()=>s.save('sampleRemove',{drawId:original.id,employeeId:selected.id,reason:'Correction needed'},null,{...actor,role:'staff'}),/Administrator/);
+ assert.throws(()=>s.save('sampleRemove',{drawId:original.id,employeeId:selected.id,reason:'bad'},null,actor),/reason/);
+ const removed=s.save('sampleRemove',{drawId:original.id,employeeId:selected.id,reason:'Employee was unavailable'},null,actor).medicalRecord;
+ assert.equal(removed.reason,'Employee was unavailable');assert(M.rotation(s.read(),'blood').remaining.some(e=>e.id===selected.id));
+ assert.throws(()=>s.save('sampleRemove',{drawId:original.id,employeeId:selected.id,reason:'Repeat removal'},null,actor),/active list/);
+ const redraw=s.save('sampleRedraw',{drawId:original.id,reason:'Sampling list entered in error',count:2},null,actor).medicalRecord;
+ assert.equal(redraw.kind,'draw');assert.equal(redraw.employees.length,2);assert(!M.drawActive(s.read(),original));assert.equal(s.read().medical.find(r=>r.id===original.id).employees.length,5);
+ assert.equal(M.drawChange(s.read(),original.id,'void').reason,'Sampling list entered in error');
+ assert.throws(()=>s.save('sampleRedraw',{drawId:redraw.id,reason:'Invalid target must roll back',count:0},null,actor),/Choose 1/);
+ assert(M.drawActive(s.read(),redraw));
+ const other=draw(s,'urine');assert(M.drawActive(s.read(),other));
+ s.save('sampleVoid',{drawId:redraw.id,reason:'Whole list cancelled'},null,actor);assert(!M.drawActive(s.read(),redraw));assert(M.drawActive(s.read(),other));
+});
+test('Collected samples and linked reports protect their sampling selections',t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-01-15T12:00:00Z')});const s=clinic(t),d=draw(s),e=d.employees[0];
+ s.save('sampleComplete',{drawId:d.id,employeeId:e.id,collectedOn:'2026-01-15'},null,actor);
+ assert.throws(()=>s.save('sampleRemove',{drawId:d.id,employeeId:e.id,reason:'Attempt to remove collected'},null,actor),/collection or lab/);
+ assert.throws(()=>s.save('sampleVoid',{drawId:d.id,reason:'Attempt to delete completed'},null,actor),/recorded collections/);
+ assert.throws(()=>s.save('sampleRedraw',{drawId:d.id,reason:'Attempt to redraw completed'},null,actor),/recorded collections/);
+ assert(M.drawActive(s.read(),d));
+});
 function result(s,id,extra={}){return s.save('medicalLab',{employeeId:id,purpose:'other',label:'Lab test',takenOn:'2026-12-01',summary:'Result entered',...extra},null,actor).medicalRecord;}
 test('Existing clinic snapshots migrate without losing dispensing records; hiring defaults match the requested panel',()=>{const s=initial();delete s.medical;validate(s);assert.deepEqual(s.medical,[]);assert.deepEqual(M.config(s).hiringTests,['CBC','LFT','RFTs','Hep B','Hep C','HIV','CXR']);});
 test('Random selection has no repeats; partial last batch; pending collections block the next rotation',t=>{

@@ -42,7 +42,7 @@ class Accounts{
  const expected=crypto.createHmac('sha256',this.key).update(payload).digest('base64url');if(hash(signature)!==hash(expected))throw fail('Invalid account proof.');
  let proof;try{proof=JSON.parse(Buffer.from(payload,'base64url'));}catch{throw fail('Invalid account proof.');}
  const at=Date.parse(e.at);if(proof.device!==device||proof.group!==group||at<proof.issued-300000||at>proof.expires)throw fail('Account proof does not match this event.');
- for(const r of e.delta.append.medical||[]){if(r.actor!==proof.user.name||r.account!==proof.user.username)throw fail('Medical identity does not match signed-in user.');if(r.kind==='draw')throw fail('Sampling lists must be drawn on the server.');if(r.kind==='config'&&proof.user.role!=='admin')throw fail('Administrator account required.');if(r.kind==='fitness'&&!['admin','clinician'].includes(proof.user.role))throw fail('Clinician account required.');}
+ for(const r of e.delta.append.medical||[]){if(r.actor!==proof.user.name||r.account!==proof.user.username)throw fail('Medical identity does not match signed-in user.');if(['draw','drawChange'].includes(r.kind))throw fail('Sampling selections can only be changed on the server.');if(r.kind==='config'&&proof.user.role!=='admin')throw fail('Administrator account required.');if(r.kind==='fitness'&&!['admin','clinician'].includes(proof.user.role))throw fail('Clinician account required.');}
  for(const r of e.delta.append.activity)if(r.account!==proof.user.username||r.operator!==proof.user.name)throw fail('Activity identity does not match signed-in user.');
  for(const r of [...e.delta.append.issues,...e.delta.append.movements])if(r.staff!==proof.user.name)throw fail('Dispensing identity does not match signed-in user.');
  }

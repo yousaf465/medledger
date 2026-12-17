@@ -149,3 +149,7 @@ Validation performed: the web UI was built; API tests verified login/logout, ori
 Docker references:
 - https://docs.docker.com/compose/gettingstarted/
 - https://docs.docker.com/engine/storage/volumes/
+
+### Correct or redraw a monthly sampling list
+
+Open **Monthly sampling** with an administrator account. Select the sampling type and month, then use **Remove selection**, **Delete this list**, or **Redraw this list**. Every change requires a reason and stays in the audit history. Redraw is available for the current month while connected to Docker. Collections or linked laboratory reports protect their selections from removal; complete lists with recorded results cannot be deleted or redrawn.
