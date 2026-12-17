@@ -3,7 +3,7 @@ WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
-RUN node web/build.cjs && node --test web/test.cjs central-test.cjs accounts-test.cjs medical-test.cjs drive-backup-test.cjs
+RUN node web/build.cjs && node --test web/test.cjs central-test.cjs accounts-test.cjs medical-test.cjs drive-backup-test.cjs medicine-import-test.cjs
 
 FROM node:24.22.3-bookworm-slim
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data

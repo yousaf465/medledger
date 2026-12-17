@@ -157,3 +157,5 @@ Open **Monthly sampling** with an administrator account. Select the sampling typ
 ### Excel medicine import
 
 Map the medicine name, batch number, expiry and unit columns. Opening stock and low-stock threshold may be blank (treated as zero). Expiry values such as `7-2028` are interpreted as the final day of July 2028. The preview lists row numbers for missing or invalid batch details; fill these in the source workbook before importing. No rows are saved until every row passes validation.
+
+Excel imports now read numeric cell values even when Excel displays thousands separators (for example, `1,000`). Dates written as day-month-year are accepted. Real batch numbers and expiry dates remain mandatory; unknown values are flagged by row and are never invented.
