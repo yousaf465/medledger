@@ -4,7 +4,7 @@ MedLedger 2.1 update: read SHARED-ACCOUNTS-SETUP.md first. Shared logins replace
 
 Run the hotel medicine inventory and dispensing app on your own Docker server. Open it in a Windows, Android or other modern browser. Version 2.0 Windows and Android native apps can also pair with this server, retain local data and synchronize after offline use. Read REALTIME-SYNC-SETUP.md for the upgrade sequence.
 
-Included: employees and Excel import; medicine batches and stock; corrections and activity log; employee/medicine/staff search; dispensing and reprinting 58/80 mm slips; daily/weekly/monthly/custom reports and trends; CSV exports; Light/Dark/Black/System themes, fonts and font sizes; JSON backup export and initial migration import.
+Included: employees and medicine batches with Excel import; stock and corrections; activity log; employee/medicine/staff search; dispensing and reprinting 58/80 mm slips; daily/weekly/monthly/custom reports and trends; CSV exports; Light/Dark/Black/System themes, fonts and font sizes; JSON backup export, initial migration import and optional encrypted Google Drive full-database backups.
 
 ## Quick start (Linux / Proxmox VM or LXC with Docker already installed)
 
@@ -56,7 +56,37 @@ The default host port is loopback-only. Do not expose port 8080 directly to the 
 
 The Compose named volume `medledger-server_medledger-data` stores `/data/clinic.sqlite`, WAL files and daily JSON snapshots under `/data/backups`. Data survives container recreation and normal `docker compose down` / `up`. **Do not run `docker compose down -v` or delete the volume** unless intentionally deleting the clinic data.
 
-The app makes a daily snapshot on startup / before the first save of that day. These snapshots are on the same volume; they do not protect against loss of the host or volume. Download backups regularly using **Settings → Download backup**, and keep a copy on another device or in a restricted Google Drive folder. Downloaded JSON contains readable employee medicine records. Google Drive backup here is an exported file managed by you/your existing sync software, not automatic Drive API upload. A paired deployment also needs consistent backups of the full server volume to preserve the sync journal and device authorizations.
+The app makes a daily JSON snapshot on startup / before the first save of that day. These snapshots are on the same volume; they do not protect against loss of the host or volume. **Settings → Download backup** exports readable JSON for migration into a new, empty clinic. The optional Google Drive integration below instead uploads a consistent full SQLite backup, including accounts, pairing, sync journal, medical scans, and dispensing records. It never uploads the live database or uncommitted WAL directly.
+
+### Encrypted Google Drive backup on Dockge
+
+Set up once on the Debian Dockge LXC, with its own Google account or approved clinic folder:
+
+```sh
+apt-get update && apt-get install -y rclone
+rclone config
+```
+
+Create a Google Drive remote named `medledger-drive`. Then create a **crypt** remote named `medledger-crypt`, pointing its underlying remote to `medledger-drive:MedLedger`. Record the crypt password and salt securely outside the server. For headless OAuth, follow the `rclone authorize` instructions shown by `rclone config`, using a computer with a browser. Test the encrypted remote:
+
+```sh
+rclone mkdir medledger-crypt:Clinic
+rclone lsf medledger-crypt:Clinic
+cd /opt/stacks/medledger-server
+```
+
+Edit `.env` and add `MEDLEDGER_DRIVE_REMOTE=medledger-crypt:Clinic`. Keep your existing server password, port and other settings. Update the source and rebuild the container, then copy the host's rclone configuration into the persistent data volume **as the container's non-root user**:
+
+```sh
+docker compose up -d --build medledger
+docker compose exec -T medledger sh -c 'umask 077; cat > /data/rclone.conf' < /root/.config/rclone/rclone.conf
+docker compose restart medledger
+docker compose exec -T medledger rclone --config /data/rclone.conf lsf medledger-crypt:Clinic
+```
+
+The container must be able to write `/data/rclone.conf` so Google OAuth tokens can refresh. Keep that file and your `.env` private; do not commit either to GitHub. In **Settings → Google Drive**, click **Back up now** and wait for the displayed *successful backup* time and file name. Once configured, the server also checks hourly and uploads if the last success is over 24 hours old; a failed attempt is retried at the next check. Backups remain in Drive until you remove them. Check Drive storage and periodically download and verify one restore. The backup includes sensitive employee health records; the crypt remote encrypts both contents and names in Drive.
+
+For recovery, first stop the server and preserve the original Docker volume. Use `rclone copyto medledger-crypt:Clinic/<backup filename> /root/clinic-restore.sqlite` on the Dockge LXC to download the chosen snapshot, then check it using `sqlite3 /root/clinic-restore.sqlite 'PRAGMA quick_check'` (install `sqlite3` if needed). Restore `clinic.sqlite` into the **stopped** volume with the correct ownership and discard old `clinic.sqlite-wal`/`clinic.sqlite-shm` from that volume before restarting. Store the rclone configuration/crypt secret separately: they are not in the SQLite snapshot. For paired Windows/Android devices, a database rollback can leave their local sync cursors ahead; preserve those local records and use the paired-device recovery procedure in `REALTIME-SYNC-SETUP.md` before reconnecting.
 
 Do not cloud-sync the live SQLite file. For an additional whole-volume backup, stop the service first so the database and journal files are consistent, then copy/archive the entire volume using your host backup tools. Verify that your Proxmox backup includes the storage holding this Docker volume; container backup alone may not include separately mounted storage.
 

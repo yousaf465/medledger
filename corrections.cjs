@@ -30,7 +30,7 @@ function correct(state, action, input, staff, at) {
   return changes;
 }
 
-const actionNames = {editEmployee:'Correct employee',editMedicine:'Correct medicine',employee:'Add employee',medicine:'Add medicine batch',issue:'Issue medicine',restock:'Receive stock',importEmployees:'Import employees',settings:'Update settings'};
+const actionNames = {editEmployee:'Correct employee',editMedicine:'Correct medicine',employee:'Add employee',medicine:'Add medicine batch',issue:'Issue medicine',restock:'Receive stock',importEmployees:'Import employees',importMedicines:'Import medicine batches',settings:'Update settings'};
 function event(state,action,data,context,changes,receipt,at,id) {
   let target = data.name || '';
   if(action==='issue') target = receipt.number+' · '+receipt.employee.name+' · '+receipt.employee.clock;
@@ -38,6 +38,7 @@ function event(state,action,data,context,changes,receipt,at,id) {
   if(action==='medicine'||action==='editMedicine') target = data.name+' · '+data.batch;
   if(action==='restock') {const m=state.medicines.find(m=>m.id===data.id);target=m.name+' · '+m.batch+' · +'+data.quantity;}
   if(action==='importEmployees') target = data.rows.length+' rows · '+data.mode+' existing';
+  if(action==='importMedicines') target = data.count+' rows · '+data.added+' added · '+data.skipped+' existing skipped';
   if(action==='settings') target=data.hotel;
   return {id:crypto.randomUUID(),at,action:actionNames[action],recordId:data.id||receipt?.id||id,target,operator:context.operator,source:context.source,device:context.device,account:context.account||'',reason:data.reason||'',changes};
 }

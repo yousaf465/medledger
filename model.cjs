@@ -9,6 +9,7 @@ function assert(ok,message){if(!ok)throw Error(message||'The backup is not a val
 function text(x,required=false){assert(typeof x==='string'&&x.length<=300&&(!required||x.trim().length>0));}
 function integer(x,min=0){assert(Number.isSafeInteger(x)&&x>=min&&x<=100000000);}
 function dateOnly(x){assert(typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!isNaN(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x,'Enter a valid expiry date.');}
+const medicineKey=m=>[m.name,m.strength,m.batch,m.unit].map(v=>v.trim().toLowerCase()).join('\u0000');
 function employee(e){assert(e&&typeof e==='object');text(e.id,true);text(e.name,true);text(e.clock,true);text(e.department);}
 function medicine(m,synced=false){assert(m&&typeof m==='object');for(const k of ['id','name','batch','unit'])text(m[k],true);text(m.strength);dateOnly(m.expiry);integer(m.stock,synced?-100000000:0);integer(m.minimum);}
 function unique(rows,key,fold=false){const a=rows.map(x=>fold?x[key].toLowerCase():x[key]);assert(new Set(a).size===a.length,'Duplicate identifiers found in records.');}
@@ -35,6 +36,20 @@ assert(typeof r.name==='string'&&r.name.length<=120&&typeof r.clock==='string'&&
 const key=clock.toLowerCase();assert(!seen.has(key),'Duplicate Clock ID in import: '+clock);seen.add(key);return {name,clock,department};});
 const existing=new Map(s.employees.map(e=>[e.clock.toLowerCase(),e]));
 for(const r of prepared){const old=existing.get(r.clock.toLowerCase());if(old){if(data.mode==='update'){const edits=['name','department'].filter(k=>r[k]!==old[k]).map(k=>({field:k,before:old[k],after:r[k]}));if(edits.length)(s.activity ||= []).unshift(event(s,'editEmployee',{...r,id:old.id,reason:'Excel import'},context,edits,null,at,id));old.name=r.name;old.department=r.department;}}else{const imported={id:crypto.randomUUID(),...r};s.employees.push(imported);(s.activity ||= []).unshift(event(s,'employee',{...imported,reason:'Excel import'},context,[],null,at,id));}}
+}else if(action==='importMedicines'){
+assert(Array.isArray(data.rows)&&data.rows.length>0&&data.rows.length<=2000,'Import 1 to 2,000 medicine batches at a time.');
+const seen=new Set(),prepared=data.rows.map((row,i)=>{
+ assert(row&&typeof row==='object'&&!Array.isArray(row),'Row '+(i+2)+': invalid medicine.');
+ for(const k of ['name','strength','batch','expiry','unit'])assert(typeof row[k]==='string'&&row[k].length<=300,'Row '+(i+2)+': invalid or oversized '+k+'.');
+ const m={name:row.name.trim(),strength:row.strength.trim(),batch:row.batch.trim(),expiry:row.expiry.trim(),unit:row.unit.trim(),stock:row.stock,minimum:row.minimum};
+ assert(m.name&&m.batch&&m.unit,'Row '+(i+2)+': medicine name, batch and unit are required.');dateOnly(m.expiry);
+ assert(Number.isSafeInteger(m.stock)&&m.stock>=0&&m.stock<=1000000,'Row '+(i+2)+': opening stock must be 0–1,000,000.');
+ assert(Number.isSafeInteger(m.minimum)&&m.minimum>=0&&m.minimum<=1000000,'Row '+(i+2)+': low-stock threshold must be 0–1,000,000.');
+ const key=medicineKey(m);assert(!seen.has(key),'Duplicate medicine and batch in Excel row '+(i+2)+'.');seen.add(key);return m;
+});
+const existing=new Set(s.medicines.map(medicineKey));let added=0;
+for(const m of prepared){const key=medicineKey(m);if(existing.has(key))continue;existing.add(key);const batch={id:crypto.randomUUID(),...m};s.medicines.push(batch);added++;if(m.stock)s.movements.unshift({id:crypto.randomUUID(),at,type:'Received',medicine:m.name,batch:m.batch,quantity:m.stock,staff:clean(data.staff)||'Excel import',reference:'Excel import'});}
+data={count:prepared.length,added,skipped:prepared.length-added};
 }else if(action==='restock'){
 const m=s.medicines.find((m)=>m.id===data.id);if(!m)throw Error('Medicine not found.');const n=qty(data.quantity);const staff=clean(data.staff);if(!staff)throw Error('Staff name is required.');m.stock+=n;s.movements.unshift({id,at,type:'Received',medicine:m.name,batch:m.batch,quantity:n,staff});
 }else if(action==='issue'){

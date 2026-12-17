@@ -28,7 +28,7 @@ function validateMedical(s) {
  for(const r of s.medical) {
   text(r.id,300,true);assert(!ids.has(r.id),'Duplicate medical record.');ids.add(r.id);assert(Number.isFinite(Date.parse(r.at)));text(r.actor,120,true);text(r.account,120,true);
   if(r.kind==='config'){assert(['separate','shared'].includes(r.rotation));for(const t of Object.keys(TYPES))assert(Number.isSafeInteger(r.counts?.[t])&&r.counts[t]>=1&&r.counts[t]<=1000,'Monthly counts must be 1–1,000.');assert(Array.isArray(r.hiringTests)&&r.hiringTests.length>0&&r.hiringTests.length<=30);r.hiringTests.forEach(t=>text(t,120,true));assert(new Set(r.hiringTests.map(t=>t.toLowerCase())).size===r.hiringTests.length,'Remove duplicate hiring tests.');}
-  else if(r.kind==='draw'){assert(Object.hasOwn(TYPES,r.type));assert(/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month));assert(Number.isSafeInteger(r.cycle)&&r.cycle>0);assert(Array.isArray(r.employees)&&r.employees.length>0&&r.employees.length<=1000);assert(new Set(r.employees.map(e=>e.id)).size===r.employees.length);for(const e of r.employees)for(const k of ['id','name','clock'])text(e[k],300,true);}
+  else if(r.kind==='draw'){assert(Object.hasOwn(TYPES,r.type));assert(/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month));assert(Number.isSafeInteger(r.cycle)&&r.cycle>0);if(r.department!==undefined)text(r.department,300);if(r.target!==undefined)assert(Number.isSafeInteger(r.target)&&r.target>=1&&r.target<=1000,'Monthly target must be 1–1,000.');assert(Array.isArray(r.employees)&&r.employees.length>0&&r.employees.length<=1000);assert(new Set(r.employees.map(e=>e.id)).size===r.employees.length);for(const e of r.employees)for(const k of ['id','name','clock'])text(e[k],300,true);}
   else {
    text(r.employeeId,300,true);assert(s.employees.some(e=>e.id===r.employeeId),'Medical employee no longer exists.');
    if(r.kind==='profile'){assert(['active','inactive'].includes(r.status));day(r.hiredOn,true);text(r.notes,2000);}
@@ -75,10 +75,14 @@ function mutateMedical(s,action,data,context,id,at) {
  }else if(action==='sampleDraw'){
   assert(new Set(s.employees.map(e=>e.clock.toLowerCase())).size===s.employees.length,'Resolve duplicate employee clock IDs before drawing.');assert(context.samplingAuthority===true,'Connect to the Docker server to draw a shared sampling list.');assert(Object.hasOwn(TYPES,data.type),'Choose a sampling type.');assert(data.month===currentMonth(),'Draw lists for the current month (Pakistan time).');
   assert(!records(s).some(d=>d.kind==='draw'&&d.type===data.type&&d.month===data.month),'This month’s list already exists. Open the saved list; it cannot be redrawn.');
+  const department=text(data.department||'',300),target=data.count===undefined?config(s).counts[data.type]:data.count;
+  assert(Number.isSafeInteger(target)&&target>=1&&target<=1000,'Choose 1–1,000 employees for this month.');
   const pool=rotation(s,data.type);let cycle=pool.cycle,eligible=pool.remaining;
   if(!eligible.length){assert(pool.total,'No active employees.');assert(!pool.pending.length,'Collect outstanding samples before starting the next rotation.');cycle++;eligible=active(s);}
-  const count=config(s).counts[data.type];const shuffled=[...eligible];for(let i=shuffled.length-1;i>0;i--){const j=crypto.randomInt(i+1);[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
-  Object.assign(r,{kind:'draw',type:data.type,month:data.month,cycle,employees:shuffled.slice(0,count).map(e=>({...e}))});
+  if(department){assert(active(s).some(e=>e.department.trim().toLowerCase()===department.toLowerCase()),'No active employees in that department.');eligible=eligible.filter(e=>e.department.trim().toLowerCase()===department.toLowerCase());}
+  assert(eligible.length,department?'All employees in this department were already selected in this rotation. Choose another department.':'No employees remain in this rotation.');
+  const shuffled=[...eligible];for(let i=shuffled.length-1;i>0;i--){const j=crypto.randomInt(i+1);[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
+  Object.assign(r,{kind:'draw',type:data.type,month:data.month,department,target,cycle,employees:shuffled.slice(0,target).map(e=>({...e}))});
  }else throw Error('Unknown medical action.');
  (s.medical ||= []).unshift(r);validateMedical(s);return r;
 }

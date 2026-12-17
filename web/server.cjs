@@ -12,6 +12,7 @@ function createApp(options={}){
  const store=new LedgerStore(options.dataDir||process.env.DATA_DIR||'/data');
  if(store.sync.config()&&store.sync.config().mode!=='hub'){store.close();throw Error('Use a new server data directory. Import a reconciled desktop JSON backup; do not mount a paired desktop database.');}
  const accounts=new (require('../accounts.cjs').Accounts)(store.db,username,password);
+ const drive=new (require('../drive-backup.cjs').DriveBackup)(store.db,store.folder,options.drive||{});
  const directory=options.webDir||path.join(__dirname,'..','web-dist'),sessions=new Map(),attempts=new Map(),boot=crypto.randomUUID();let revision=0;
  const rev=()=>boot+':'+revision;
  store.db.exec('CREATE TABLE IF NOT EXISTS sync_devices (device TEXT PRIMARY KEY,name TEXT NOT NULL,kind TEXT NOT NULL,token TEXT NOT NULL,created TEXT NOT NULL)');
@@ -76,7 +77,9 @@ function createApp(options={}){
     if(route==='/api/account'&&req.method==='GET')return json(res,200,{user:session.user,offline:false});
     if(route==='/api/users'&&req.method==='GET'){if(session.user.role!=='admin')throw fail(403,'Administrator account required.');return json(res,200,{users:accounts.list()});}
     if(route==='/api/users-edit'&&req.method==='POST'){const b=await body(req,4096);accounts.edit(session.user,b);broadcast();return json(res,200,{users:accounts.list()});}
-    if(['/api/import','/api/revoke','/api/devices'].includes(route)&&session.user.role!=='admin')throw fail(403,'Administrator account required.');
+    if(['/api/import','/api/revoke','/api/devices','/api/drive-backup'].includes(route)&&session.user.role!=='admin')throw fail(403,'Administrator account required.');
+    if(route==='/api/drive-backup'&&req.method==='GET')return json(res,200,drive.status());
+    if(route==='/api/drive-backup'&&req.method==='POST'){drive.start();return json(res,202,drive.status());}
     if(route==='/api/devices'&&req.method==='GET')return json(res,200,{devices:store.db.prepare("SELECT device,name,kind,created,(token!='') AS active FROM sync_devices").all()});
     if(route==='/api/revoke'&&req.method==='POST'){const b=await body(req,4096);store.db.prepare("UPDATE sync_devices SET token='' WHERE device=?").run(String(b.device));broadcast();return json(res,200,{ok:true});}
     if(route==='/api/live'&&req.method==='GET')return live(req,res,()=>sessions.has(token)&&sessions.get(token).until>Date.now()&&accounts.valid(sessions.get(token).user));
@@ -88,7 +91,7 @@ function createApp(options={}){
     if(route==='/api/revision'&&req.method==='GET')return json(res,200,{revision:rev(),username:session.user.username});
     if(route==='/api/backup'&&req.method==='GET'){res.setHeader('Content-Disposition','attachment; filename="MedLedger-backup-'+new Date().toISOString().slice(0,10)+'.json"');return json(res,200,store.envelope());}
     if(route==='/api/save'&&req.method==='POST'){
-     const b=await body(req);if(!['employee','medicine','restock','issue','editEmployee','editMedicine','importEmployees','settings',...medicalActions].includes(b.action))throw fail(400,'Unknown action.');
+     const b=await body(req);if(!['employee','medicine','restock','issue','editEmployee','editMedicine','importEmployees','importMedicines','settings',...medicalActions].includes(b.action))throw fail(400,'Unknown action.');
      if(!/^[a-f0-9-]{36}$/i.test(b.requestId||''))throw fail(400,'Missing request identifier.');
      if(!b.data||typeof b.data!=='object'||Array.isArray(b.data))throw fail(400,'Missing entry.');
      const operator=session.user.name;b.data={...b.data,operator,staff:operator};
@@ -112,7 +115,7 @@ function createApp(options={}){
  });
  server.requestTimeout=30000;server.headersTimeout=15000;server.maxHeadersCount=50;
  const cleanup=setInterval(()=>{for(const [k,v] of sessions)if(v.until<Date.now())sessions.delete(k);},60000);cleanup.unref();
- return {server,store,accounts,close:async()=>{clearInterval(cleanup);server.closeAllConnections();await new Promise(resolve=>server.close(resolve));store.close();}};
+ return {server,store,accounts,drive,close:async()=>{clearInterval(cleanup);server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await drive.close();store.close();}};
 }
 if(require.main===module){try{const app=createApp();app.server.listen(Number(process.env.PORT||8080),'0.0.0.0',()=>console.log('MedLedger web listening on port '+(process.env.PORT||8080)));for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>app.close().then(()=>process.exit(0)));}catch(e){console.error(e.message);process.exit(1);}}
 module.exports={createApp};

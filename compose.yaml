@@ -2,7 +2,7 @@ name: medledger-server
 services:
   medledger:
     build: .
-    image: medledger-web:2.3.0
+    image: medledger-web:2.5.0
     restart: unless-stopped
     init: true
     ports:
@@ -11,6 +11,8 @@ services:
       MEDLEDGER_USERNAME: ${MEDLEDGER_USERNAME:-admin}
       MEDLEDGER_PASSWORD: ${MEDLEDGER_PASSWORD:?Set a unique password in .env}
       PUBLIC_URL: ${PUBLIC_URL:-}
+      MEDLEDGER_DRIVE_REMOTE: ${MEDLEDGER_DRIVE_REMOTE:-}
+      RCLONE_CONFIG: /data/rclone.conf
       TZ: Asia/Karachi
     volumes:
       - medledger-data:/data
@@ -21,6 +23,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    stop_grace_period: 30s
+    stop_grace_period: 2m
 volumes:
   medledger-data:

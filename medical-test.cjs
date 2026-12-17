@@ -19,6 +19,19 @@ test('Each sample type has an independent rotation; new hires join remaining poo
  const a=draw(s,'blood'),b=draw(s,'handNail'),c=draw(s,'urine');for(const d of [a,b,c])assert.deepEqual(d.employees.map(e=>e.id),[s.read().employees[1].id]);
  s.save('employee',{name:'New hire',clock:'9999',department:''});month(t,'2026-02-15');const next=draw(s);assert.equal(next.cycle,1);assert.equal(next.employees[0].name,'New hire');assert.equal(M.rotation(s.read(),'blood').pending.length,2);
 });
+test('Monthly sampling filters one department and uses an editable count without repeating the type rotation',t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-01-15T12:00:00Z')});const s=clinic(t,0);
+ for(let i=0;i<4;i++)s.save('employee',{name:'Kitchen '+i,clock:'K'+i,department:'Kitchen'});
+ for(let i=0;i<3;i++)s.save('employee',{name:'Service '+i,clock:'S'+i,department:'Service'});
+ const a=s.save('sampleDraw',{type:'blood',month:M.currentMonth(),department:'Kitchen',count:2},null,actor).medicalRecord;
+ assert.equal(a.target,2);assert.equal(a.employees.length,2);assert(a.employees.every(e=>e.department==='Kitchen'));
+ month(t,'2026-02-15');const b=s.save('sampleDraw',{type:'blood',month:M.currentMonth(),department:'Kitchen',count:3},null,actor).medicalRecord;
+ assert.equal(b.employees.length,2);assert.equal(new Set([...a.employees,...b.employees].map(e=>e.id)).size,4);
+ month(t,'2026-03-15');assert.throws(()=>s.save('sampleDraw',{type:'blood',month:M.currentMonth(),department:'Kitchen',count:1},null,actor),/already selected/);
+ const c=s.save('sampleDraw',{type:'blood',month:M.currentMonth(),department:'Service',count:1},null,actor).medicalRecord;
+ assert.equal(c.employees.length,1);assert.equal(c.employees[0].department,'Service');
+ assert.equal(s.save('sampleDraw',{type:'urine',month:M.currentMonth(),department:'Kitchen',count:1},null,actor).medicalRecord.employees.length,1);
+});
 test('Sampling draw is server-only, current-month only, idempotent after restart, and preserves all failed writes',t=>{
  const s=clinic(t),before=s.read();assert.throws(()=>s.save('sampleDraw',{type:'blood',month:M.currentMonth()},null,{...actor,samplingAuthority:false}),/Docker/);assert.throws(()=>s.save('sampleDraw',{type:'blood',month:'2000-01'},null,actor),/current month/);assert.deepEqual(s.read(),before);
  const id=crypto.randomUUID(),data={type:'blood',month:M.currentMonth()};s.save('sampleDraw',data,id,actor);s.save('sampleDraw',data,id,actor);assert.equal(s.read().medical.filter(r=>r.kind==='draw').length,1);
